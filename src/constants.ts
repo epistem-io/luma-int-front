@@ -47,24 +47,6 @@ export const TEMPORAL_COVERAGE_ARRAY = [
     // default: true,
   },
   {
-    value: "2",
-    labelFunction: (i18n: TFunction) => i18n("timePeriod.bySemester"),
-    label: "By Semester (coming soon)",
-    disabled: true,
-  },
-  {
-    value: "3",
-    labelFunction: (i18n: TFunction) => i18n("timePeriod.byQuarter"),
-    label: "By Quarter (coming soon)",
-    disabled: true,
-  },
-  {
-    value: "4",
-    labelFunction: (i18n: TFunction) => i18n("timePeriod.byMonth"),
-    label: "By Month (coming soon)",
-    disabled: true,
-  },
-  {
     value: "5",
     labelFunction: (i18n: TFunction) => i18n("timePeriod.customDate"),
     label: "Custom Date",
@@ -132,6 +114,14 @@ export const LULC_CLASS_COLOR_PALETTE = [
   "#C9F7E8",
   "#D98A00",
 ];
+// Feature switches: set one to true to bring that feature back.
+// Step 4's automatic choice of predictors (the optimizer), the "Predictor
+// selection quality" card and the tick-per-card flow built around them.
+// While off, step 4 is the plain predictor list and model settings.
+export const FEATURE_PREDICTOR_OPTIMIZER = false;
+// "Download PDF Report" in the Your Map dialog.
+export const FEATURE_REPORT_DOWNLOAD = false;
+
 export const PREDICTOR_URL = `${process.env.NEXT_PUBLIC_API_URL}/api/v1/luma/predictor`;
 export const PREDICTOR_AVAILABLE_URL = `${process.env.NEXT_PUBLIC_API_URL}/api/v1/luma/predictor/available`;
 export const PREDICTOR_OPTIMIZE_URL = `${process.env.NEXT_PUBLIC_API_URL}/api/v1/luma/predictor/optimize`;

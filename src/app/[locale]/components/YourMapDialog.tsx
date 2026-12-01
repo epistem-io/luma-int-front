@@ -9,7 +9,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { DOWNLOAD_REQUEST_URL } from "@/constants";
+import { DOWNLOAD_REQUEST_URL, FEATURE_REPORT_DOWNLOAD } from "@/constants";
 import { AuthContext } from "@/contexts/authContext";
 import { GlobalContext } from "@/contexts/globalContext";
 import { MapContext } from "@/contexts/mapContext";
@@ -184,7 +184,8 @@ export const YourMapDialog = () => {
           </DialogHeader>
 
           {/* Refine first, then keep (save, share), then take away (the two
-              downloads, side by side). */}
+              downloads, side by side; the map alone while the report is
+              switched off). */}
           <div className="mx-auto flex w-full max-w-[392px] flex-col gap-2.5">
             <Button
               type="button"
@@ -214,7 +215,12 @@ export const YourMapDialog = () => {
               <SquareArrowOutUpRight className="size-4" />
               {t("shareMap")}
             </Button>
-            <div className="grid grid-cols-2 gap-2.5">
+            <div
+              className={cn(
+                "grid gap-2.5",
+                FEATURE_REPORT_DOWNLOAD && "grid-cols-2",
+              )}
+            >
               <Button
                 onClick={handleDownload}
                 disabled={isDownloading}
@@ -224,15 +230,17 @@ export const YourMapDialog = () => {
                 <Download className="size-4" />
                 {t("downloadMap")}
               </Button>
-              <Button
-                type="button"
-                onClick={handleOpenReport}
-                variant="primary"
-                className={cn(ACTION_BUTTON, PRIMARY_ACTION)}
-              >
-                <Download className="size-4" />
-                {translateOr("yourMap.downloadReport", "Download PDF Report")}
-              </Button>
+              {FEATURE_REPORT_DOWNLOAD && (
+                <Button
+                  type="button"
+                  onClick={handleOpenReport}
+                  variant="primary"
+                  className={cn(ACTION_BUTTON, PRIMARY_ACTION)}
+                >
+                  <Download className="size-4" />
+                  {translateOr("yourMap.downloadReport", "Download PDF Report")}
+                </Button>
+              )}
             </div>
           </div>
         </DialogContent>
@@ -260,7 +268,12 @@ export const YourMapDialog = () => {
         onOpenChange={setIsImproveOpen}
       />
 
-      <ReportDownloadDialog open={isReportOpen} onOpenChange={setIsReportOpen} />
+      {FEATURE_REPORT_DOWNLOAD && (
+        <ReportDownloadDialog
+          open={isReportOpen}
+          onOpenChange={setIsReportOpen}
+        />
+      )}
     </>
   );
 };

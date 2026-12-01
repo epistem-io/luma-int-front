@@ -2,7 +2,11 @@
 
 import { Button } from "@/components/ui/button";
 import { MapGenerationContext } from "@/contexts/mapGenerationContext";
-import { PANEL_COMPONENT_KEY, PREDICTOR_URL } from "@/constants";
+import {
+  FEATURE_PREDICTOR_OPTIMIZER,
+  PANEL_COMPONENT_KEY,
+  PREDICTOR_URL,
+} from "@/constants";
 import { useContext, useState } from "react";
 import { useSavingTransition } from "@/lib/hooks";
 import { useTranslations } from "next-intl";
@@ -38,10 +42,12 @@ export const LULCClassSummaryComponent = () => {
   const translateOr = useTranslateOr();
   const predictorLabels = useSelectedPredictorLabels();
   // The latest score calculation: with the predictors when they were
-  // checked, otherwise the one from step 3.
-  const score = isAutoPointsFlow
-    ? null
-    : latestScore(sampleQuality, predictorSeparability, selectedPredictors);
+  // checked, otherwise the one from step 3. Part of the optimizer flow:
+  // without it step 4 checks no score, so none is shown here.
+  const score =
+    isAutoPointsFlow || !FEATURE_PREDICTOR_OPTIMIZER
+      ? null
+      : latestScore(sampleQuality, predictorSeparability, selectedPredictors);
 
   return (
     <div className="p-3 rounded-xl border-[1.5px] border-dashed border-primary-pink/40 bg-primary-red-pink-light space-y-4">

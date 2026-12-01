@@ -226,7 +226,6 @@ export const TimePeriodAccordion = () => {
                             <SelectItem
                               key={item.value}
                               value={item.value}
-                              disabled={item.disabled}
                             >
                               {item.labelFunction(t as TFunction)}
                             </SelectItem>

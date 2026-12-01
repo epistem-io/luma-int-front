@@ -2,6 +2,7 @@
 
 import {
   AREA_SCOPING_TYPE,
+  FEATURE_PREDICTOR_OPTIMIZER,
   PANEL_COMPONENT_KEY,
   POINTING_TYPE,
   TRAINING_DATA_SEPARABILITY_URL
@@ -812,9 +813,13 @@ const MapGenerationContextContainer = (props: PropsWithChildren) => {
       .then((listing) => {
         setPredictorListing(listing);
         // The listing also carries the session's saved optimizer result.
-        setPredictorRecommendation((current) =>
-          latestRecommendation(current, listing.recommendation),
-        );
+        // Ignored while the optimizer is off, so that a result saved earlier
+        // does not tick predictors by itself.
+        if (FEATURE_PREDICTOR_OPTIMIZER) {
+          setPredictorRecommendation((current) =>
+            latestRecommendation(current, listing.recommendation),
+          );
+        }
         // Drop what the session can no longer use (an old checkpoint, or the
         // satellite or period changed since the selection was made).
         setSelectedPredictors((current) =>
@@ -853,6 +858,7 @@ const MapGenerationContextContainer = (props: PropsWithChildren) => {
   // The predictor optimizer runs here rather than in the step 4 panel, so
   // that moving between steps does not stop a run of several minutes.
   const startPredictorOptimizer = (sessionId: string) => {
+    if (!FEATURE_PREDICTOR_OPTIMIZER) return;
     if (predictorOptimizerAbort.current) return;
 
     const controller = new AbortController();

@@ -667,17 +667,17 @@ export const DataTrainingComponent = () => {
       return (
         <div
           key={`uploaded-file-${item.filename}-${index}`}
-          className="px-3 py-3 rounded-[12px] border-2 border-dashed border-secondary-purple-light-active grid grid-cols-12 gap-x-4 items-center bg-purple-second"
+          className="px-3 py-3 rounded-[12px] border-2 border-dashed border-primary-pink/40 grid grid-cols-12 gap-x-4 items-center bg-primary-red-pink-light"
         >
           <div className="flex flex-row gap-x-4 items-center col-span-10">
-            <div className="rounded-[12px] bg-secondary-purple-light-hover aspect-square size-18 flex justify-center items-center">
-              <FileTextIcon className="text-secondary-purple-dark size-12 aspect-square" />
+            <div className="rounded-[12px] bg-primary-red-pink-light-hover aspect-square size-18 flex justify-center items-center">
+              <FileTextIcon className="text-primary-red-pink-normal size-12 aspect-square" />
             </div>
             <div className="min-w-0">
-              <p className="font-aptos text-lg font-bold leading-7 text-secondary-purple-dark line-clamp-1 text-ellipsis">
+              <p className="font-aptos text-lg font-bold leading-7 text-primary-red-pink-normal-active line-clamp-1 text-ellipsis">
                 {item.filename}
               </p>
-              <p className="font-aptos text-sm font-regular leading-5 text-secondary-purple-dark">
+              <p className="font-aptos text-sm font-regular leading-5 text-text-icons-base-second">
                 {shortenKiloByte(item.filesize)}
               </p>
             </div>
@@ -713,7 +713,7 @@ export const DataTrainingComponent = () => {
                 doc.value = "";
               }}
             >
-              <Trash2Icon className="text-secondary-purple-dark size-5" />
+              <Trash2Icon className="text-primary-red-pink-normal size-5" />
             </Button>
           </div>
         </div>
@@ -869,16 +869,16 @@ export const DataTrainingComponent = () => {
                       <>
                         {trainingFilesize <= DATA_TRAINING_FILE_SIZE_LIMIT &&
                           !trainingFileError && (
-                            <div className="px-3 py-3 rounded-[12px] border-2 border-dashed border-secondary-purple-light-active grid grid-cols-12 gap-x-4 items-center bg-purple-second">
+                            <div className="px-3 py-3 rounded-[12px] border-2 border-dashed border-primary-pink/40 grid grid-cols-12 gap-x-4 items-center bg-primary-red-pink-light">
                               <div className="col-span-10 flex flex-row gap-x-4 items-center">
-                                <div className="rounded-[12px] bg-secondary-purple-light-hover aspect-square size-18 flex justify-center items-center">
-                                  <FileTextIcon className="text-secondary-purple-dark size-12 aspect-square" />
+                                <div className="rounded-[12px] bg-primary-red-pink-light-hover aspect-square size-18 flex justify-center items-center">
+                                  <FileTextIcon className="text-primary-red-pink-normal size-12 aspect-square" />
                                 </div>
                                 <div className="min-w-0">
-                                  <p className="font-aptos text-lg font-bold leading-7 text-secondary-purple-dark line-clamp-1 text-ellipsis">
+                                  <p className="font-aptos text-lg font-bold leading-7 text-primary-red-pink-normal-active line-clamp-1 text-ellipsis">
                                     {trainingFilename}
                                   </p>
-                                  <p className="font-aptos text-sm font-regular leading-5 text-secondary-purple-dark">
+                                  <p className="font-aptos text-sm font-regular leading-5 text-text-icons-base-second">
                                     {shortenKiloByte(trainingFilesize)}
                                   </p>
                                 </div>
@@ -909,7 +909,7 @@ export const DataTrainingComponent = () => {
                                       doc.value = "";
                                     }}
                                   >
-                                    <Trash2Icon className="text-secondary-purple-dark size-5" />
+                                    <Trash2Icon className="text-primary-red-pink-normal size-5" />
                                   </Button>
                                 )}
                               </div>

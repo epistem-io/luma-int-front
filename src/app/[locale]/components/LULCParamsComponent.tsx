@@ -1,10 +1,11 @@
 import { Accordion } from "@/components/ui/accordion";
 import { SelectPredictorAccordion } from "./SelectPredictorAccordion";
+import { SelectPredictorBasicAccordion } from "./SelectPredictorBasicAccordion";
 import { PredictorQualityAccordion } from "./PredictorQualityAccordion";
 import { RandomForestAccordion } from "./RandomForestAccordion";
 import { useContext } from "react";
 import { MapGenerationContext } from "@/contexts/mapGenerationContext";
-import { PANEL_COMPONENT_KEY } from "@/constants";
+import { FEATURE_PREDICTOR_OPTIMIZER, PANEL_COMPONENT_KEY } from "@/constants";
 import { Button } from "@/components/ui/button";
 import { ChevronLeft } from "lucide-react";
 import { useTranslations } from "next-intl";
@@ -26,8 +27,14 @@ export const LULCParamsComponent = () => {
         collapsible
         className="space-y-4"
       >
-        <SelectPredictorAccordion />
-        <PredictorQualityAccordion />
+        {FEATURE_PREDICTOR_OPTIMIZER ? (
+          <>
+            <SelectPredictorAccordion />
+            <PredictorQualityAccordion />
+          </>
+        ) : (
+          <SelectPredictorBasicAccordion />
+        )}
         <RandomForestAccordion />
         {/* <AreaScopingAccordion />
         <TimePeriodAccordion />
@@ -52,9 +59,10 @@ export const LULCParamsFooter = () => {
   const t = useTranslations("InteractivePanel");
 
   // Every card of the step has to be ticked first: predictors set, their
-  // score accepted, model settings set.
+  // score accepted, model settings set. Without the optimizer flow there
+  // are no ticks, and Next is always available.
   const { canContinue } = useStepFourProgress();
-  const isNextDisabled = !canContinue;
+  const isNextDisabled = FEATURE_PREDICTOR_OPTIMIZER && !canContinue;
 
   const isBackDisabled = false;
 

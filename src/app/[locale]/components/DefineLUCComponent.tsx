@@ -687,21 +687,21 @@ export const DefineLUCComponent = () => {
   // upload. On the editable Excel tab it's removable (trash clears the file +
   // parsed rows); on the read-only confirmed summary it's display-only.
   const renderUploadedTemplateCard = ({ removable = true } = {}) => (
-    <div className="px-3 py-3 rounded-[12px] border-2 border-dashed border-secondary-purple-light-active grid grid-cols-12 gap-x-4 items-center bg-purple-second">
+    <div className="px-3 py-3 rounded-[12px] border-2 border-dashed border-primary-pink/40 grid grid-cols-12 gap-x-4 items-center bg-primary-red-pink-light">
       <div
         className={cn(
           "flex flex-row items-center gap-x-4",
           removable ? "col-span-10" : "col-span-12",
         )}
       >
-        <div className="rounded-[12px] bg-secondary-purple-light-hover aspect-square size-18 flex justify-center items-center">
-          <FileTextIcon className="text-secondary-purple-dark size-12 aspect-square" />
+        <div className="rounded-[12px] bg-primary-red-pink-light-hover aspect-square size-18 flex justify-center items-center">
+          <FileTextIcon className="text-primary-red-pink-normal size-12 aspect-square" />
         </div>
         <div className="min-w-0">
-          <p className="overflow-hidden text-ellipsis whitespace-nowrap font-aptos text-lg font-bold leading-7 text-secondary-purple-dark">
+          <p className="overflow-hidden text-ellipsis whitespace-nowrap font-aptos text-lg font-bold leading-7 text-primary-red-pink-normal-active">
             {LUCfilename}
           </p>
-          <p className="font-aptos text-sm font-regular leading-5 text-secondary-purple-dark">
+          <p className="font-aptos text-sm font-regular leading-5 text-text-icons-base-second">
             {shortenKiloByte(LUCfilesize)}
           </p>
         </div>
@@ -714,7 +714,7 @@ export const DefineLUCComponent = () => {
             className="hover:brightness-95 cursor-pointer size-7 rounded-full"
             onClick={clearUploadedTemplate}
           >
-            <Trash2Icon className="text-secondary-purple-dark size-5" />
+            <Trash2Icon className="text-primary-red-pink-normal size-5" />
           </Button>
         </div>
       )}
