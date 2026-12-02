@@ -8,12 +8,20 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Slider } from "@/components/ui/slider";
-import { PANEL_COMPONENT_KEY } from "@/constants";
+import { FEATURE_PREDICTOR_OPTIMIZER, PANEL_COMPONENT_KEY } from "@/constants";
 import { MapGenerationContext } from "@/contexts/mapGenerationContext";
 import { cn } from "@/lib/utils";
 import { ChevronDown } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useContext, useState } from "react";
+import {
+  SectionTitle,
+  SummaryBox,
+  SummaryChangeLink,
+  SummaryField,
+  SummaryHeading,
+} from "./SummaryField";
+import { useStepNavigation } from "./useStepNavigation";
 
 const SPLIT_RATIO_TICKS = [0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100];
 
@@ -29,12 +37,25 @@ export const RandomForestAccordion = () => {
     setMinLeafPopulationError,
     splitRatio,
     setSplitRatio,
+    isAutoPointsFlow,
+    isModelSettingsSet,
+    setIsModelSettingsSet,
     setLULCParamsOpenAccordion,
     setStepKey,
     setProgressPanelIndex,
-    isAutoPointsFlow,
   } = useContext(MapGenerationContext);
+  const { isViewOnly } = useStepNavigation();
 
+  // The tick and the summary belong to the optimizer flow. Without it the
+  // card is always the plain form, as on the main branch.
+  const hasTick = FEATURE_PREDICTOR_OPTIMIZER;
+  // The default classification fixes these settings: nothing to set. A
+  // step opened from Your Map shows the summary, read-only.
+  const showSummary =
+    hasTick && !isAutoPointsFlow && (isModelSettingsSet || isViewOnly);
+  const isDone = isAutoPointsFlow || isModelSettingsSet || isViewOnly;
+  // Without a summary to fall back on, the form itself is read-only then.
+  const isLocked = isAutoPointsFlow || isViewOnly;
 
   const [hasSlid, setHasSlid] = useState(false);
 
@@ -69,9 +90,9 @@ export const RandomForestAccordion = () => {
     return "";
   };
 
-  // Validates and applies both fields; on success it behaves exactly like
-  // the footer's Next: collapse the accordion and open the mapping-parameter
-  // summary view.
+  // Validates and applies both fields; on success the card is ticked and
+  // shows its summary, and going on to the last screen is the footer's Next.
+  // Without the tick it goes to the last screen itself, like Next.
   const onClickSetVariable = () => {
     const treesError = validateField(
       numberOfTrees,
@@ -95,6 +116,12 @@ export const RandomForestAccordion = () => {
 
     setNumberOfTrees(numberOfTrees.trim());
     setMinLeafPopulation(minLeafPopulation.trim());
+
+    if (hasTick) {
+      setIsModelSettingsSet(true);
+      return;
+    }
+
     setLULCParamsOpenAccordion("");
     setStepKey(PANEL_COMPONENT_KEY.LULC_PARAMS_SUMMARY);
     setProgressPanelIndex(3);
@@ -113,10 +140,63 @@ export const RandomForestAccordion = () => {
         }
         className="hover:no-underline p-3 pb-0"
       >
-        <p className="font-noto-sans text-xl font-semibold leading-7 tracking-[-0.2px] text-primary-pink">
-          {tInteractive("lulcParams.RFVariable")}
-        </p>
+        {hasTick ? (
+          <SectionTitle
+            title={tInteractive("lulcParams.RFVariable")}
+            isDone={isDone}
+          />
+        ) : (
+          <p className="font-noto-sans text-xl font-semibold leading-7 tracking-[-0.2px] text-primary-pink">
+            {tInteractive("lulcParams.RFVariable")}
+          </p>
+        )}
       </AccordionFullTrigger>
+
+      {showSummary && (
+        <AccordionContent className="mt-3 px-3 pb-0">
+          <SummaryBox className="space-y-3">
+            <SummaryHeading>
+              {tInteractive("lulcParams.RFVariableSummary")}
+            </SummaryHeading>
+            <div className="grid grid-cols-2 gap-x-4">
+              <SummaryField
+                label={tInteractive("lulcParams.nOfTree")}
+                value={numberOfTrees.trim() || "-"}
+              />
+              <SummaryField
+                label={tInteractive("lulcParams.minLeafPop")}
+                value={minLeafPopulation.trim() || "-"}
+              />
+            </div>
+            <div className="h-px w-full bg-primary-pink/25" />
+            <SummaryHeading>
+              {tInteractive("lulcParams.splitRatioSummary")}
+            </SummaryHeading>
+            <div className="relative">
+              <div className="grid grid-cols-2 gap-x-4">
+                <SummaryField
+                  label={tInteractive("lulcParams.training")}
+                  value={`${splitRatio}%`}
+                />
+                <SummaryField
+                  label={tInteractive("lulcParams.testing")}
+                  value={`${100 - splitRatio}%`}
+                />
+              </div>
+              {!isViewOnly && (
+                <div className="absolute bottom-0 right-0">
+                  <SummaryChangeLink
+                    label={tInteractive("common.changeInput")}
+                    onClick={() => setIsModelSettingsSet(false)}
+                  />
+                </div>
+              )}
+            </div>
+          </SummaryBox>
+        </AccordionContent>
+      )}
+
+      {!showSummary && (
       <AccordionContent className="mt-2 space-y-6 px-3 pb-3">
         <div className="">
           <p className="text-l-medium font-aptos text-base font-normal leading-6 text-neutral-700-baru">
@@ -128,7 +208,7 @@ export const RandomForestAccordion = () => {
         <div
           className={cn(
             "rounded-md p-0 space-y-5 bg-white",
-            isAutoPointsFlow && "cursor-not-allowed",
+            isLocked && "cursor-not-allowed",
           )}
         >
           <div className="grid grid-cols-2 space-x-5">
@@ -140,7 +220,7 @@ export const RandomForestAccordion = () => {
               </Label>
               <Input
                 type="text"
-                disabled={isAutoPointsFlow}
+                disabled={isLocked}
                 value={numberOfTrees}
                 onChange={(e) => {
                   setNumberOfTrees(e.target.value);
@@ -169,7 +249,7 @@ export const RandomForestAccordion = () => {
               </Label>
               <Input
                 type="text"
-                disabled={isAutoPointsFlow}
+                disabled={isLocked}
                 value={minLeafPopulation}
                 onChange={(e) => {
                   setMinLeafPopulation(e.target.value);
@@ -201,7 +281,7 @@ export const RandomForestAccordion = () => {
               min={0}
               max={100}
               value={[splitRatio]}
-              disabled={isAutoPointsFlow}
+              disabled={isLocked}
               trackBgColor="bg-neutral-300"
               rangeBgColor={hasSlid ? "border-primary-pink bg-primary-pink": "border-[#F2D0DD] bg-[#FFE3ED]"}
               thumbBgColor={hasSlid ? "border-primary-pink bg-primary-pink": "border-[#F2D0DD] bg-[#FFE3ED]"}
@@ -245,7 +325,7 @@ export const RandomForestAccordion = () => {
         <div className="flex flex-row justify-start">
           <Button
             variant="primary"
-            disabled={isAutoPointsFlow}
+            disabled={isLocked}
             onClick={() => {
               onClickSetVariable();
             }}
@@ -254,6 +334,7 @@ export const RandomForestAccordion = () => {
           </Button>
         </div>
       </AccordionContent>
+      )}
     </AccordionItem>
   );
 };

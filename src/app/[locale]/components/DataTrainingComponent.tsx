@@ -33,6 +33,7 @@ import {
 } from "@/components/ui/select";
 import { LUCClassTable } from "./LUCClassTable";
 import { SampleQualityCard } from "./SampleQualityCard";
+import { useStepNavigation } from "./useStepNavigation";
 import {
   DATA_TRAINING_FILE_SIZE_LIMIT,
   LUC_UPDATE_URL,
@@ -325,8 +326,10 @@ export const DataTrainingScoreBanner = () => {
               {t("dataTraining.separabilityParamsDescription")}
             </p>
           </div>
+          {/* Each input sits at the bottom of its column, so the two stay
+              level when one label wraps onto a second line. */}
           <div className="grid grid-cols-2 gap-x-4">
-            <div className="space-y-1.5">
+            <div className="flex flex-col gap-y-1.5">
               <Label
                 htmlFor="separability-scale"
                 className="m-0 font-aptos text-md font-regular leading-6 text-text-icons-base-main"
@@ -354,10 +357,10 @@ export const DataTrainingScoreBanner = () => {
                     ),
                   )
                 }
-                className="h-11 rounded-[8px] bg-white font-aptos text-md"
+                className="mt-auto h-11 rounded-[8px] bg-white font-aptos text-md"
               />
             </div>
-            <div className="space-y-1.5">
+            <div className="flex flex-col gap-y-1.5">
               <Label
                 htmlFor="separability-max-pixels"
                 className="m-0 font-aptos text-md font-regular leading-6 text-text-icons-base-main"
@@ -385,7 +388,7 @@ export const DataTrainingScoreBanner = () => {
                     ),
                   )
                 }
-                className="h-11 rounded-[8px] bg-white font-aptos text-md"
+                className="mt-auto h-11 rounded-[8px] bg-white font-aptos text-md"
               />
             </div>
           </div>
@@ -664,17 +667,17 @@ export const DataTrainingComponent = () => {
       return (
         <div
           key={`uploaded-file-${item.filename}-${index}`}
-          className="px-3 py-3 rounded-[12px] border-2 border-dashed border-secondary-purple-light-active grid grid-cols-12 gap-x-4 items-center bg-purple-second"
+          className="px-3 py-3 rounded-[12px] border-2 border-dashed border-primary-pink/40 grid grid-cols-12 gap-x-4 items-center bg-primary-red-pink-light"
         >
           <div className="flex flex-row gap-x-4 items-center col-span-10">
-            <div className="rounded-[12px] bg-secondary-purple-light-hover aspect-square size-18 flex justify-center items-center">
-              <FileTextIcon className="text-secondary-purple-dark size-12 aspect-square" />
+            <div className="rounded-[12px] bg-primary-red-pink-light-hover aspect-square size-18 flex justify-center items-center">
+              <FileTextIcon className="text-primary-red-pink-normal size-12 aspect-square" />
             </div>
             <div className="min-w-0">
-              <p className="font-aptos text-lg font-bold leading-7 text-secondary-purple-dark line-clamp-1 text-ellipsis">
+              <p className="font-aptos text-lg font-bold leading-7 text-primary-red-pink-normal-active line-clamp-1 text-ellipsis">
                 {item.filename}
               </p>
-              <p className="font-aptos text-sm font-regular leading-5 text-secondary-purple-dark">
+              <p className="font-aptos text-sm font-regular leading-5 text-text-icons-base-second">
                 {shortenKiloByte(item.filesize)}
               </p>
             </div>
@@ -710,7 +713,7 @@ export const DataTrainingComponent = () => {
                 doc.value = "";
               }}
             >
-              <Trash2Icon className="text-secondary-purple-dark size-5" />
+              <Trash2Icon className="text-primary-red-pink-normal size-5" />
             </Button>
           </div>
         </div>
@@ -866,16 +869,16 @@ export const DataTrainingComponent = () => {
                       <>
                         {trainingFilesize <= DATA_TRAINING_FILE_SIZE_LIMIT &&
                           !trainingFileError && (
-                            <div className="px-3 py-3 rounded-[12px] border-2 border-dashed border-secondary-purple-light-active grid grid-cols-12 gap-x-4 items-center bg-purple-second">
+                            <div className="px-3 py-3 rounded-[12px] border-2 border-dashed border-primary-pink/40 grid grid-cols-12 gap-x-4 items-center bg-primary-red-pink-light">
                               <div className="col-span-10 flex flex-row gap-x-4 items-center">
-                                <div className="rounded-[12px] bg-secondary-purple-light-hover aspect-square size-18 flex justify-center items-center">
-                                  <FileTextIcon className="text-secondary-purple-dark size-12 aspect-square" />
+                                <div className="rounded-[12px] bg-primary-red-pink-light-hover aspect-square size-18 flex justify-center items-center">
+                                  <FileTextIcon className="text-primary-red-pink-normal size-12 aspect-square" />
                                 </div>
                                 <div className="min-w-0">
-                                  <p className="font-aptos text-lg font-bold leading-7 text-secondary-purple-dark line-clamp-1 text-ellipsis">
+                                  <p className="font-aptos text-lg font-bold leading-7 text-primary-red-pink-normal-active line-clamp-1 text-ellipsis">
                                     {trainingFilename}
                                   </p>
-                                  <p className="font-aptos text-sm font-regular leading-5 text-secondary-purple-dark">
+                                  <p className="font-aptos text-sm font-regular leading-5 text-text-icons-base-second">
                                     {shortenKiloByte(trainingFilesize)}
                                   </p>
                                 </div>
@@ -906,7 +909,7 @@ export const DataTrainingComponent = () => {
                                       doc.value = "";
                                     }}
                                   >
-                                    <Trash2Icon className="text-secondary-purple-dark size-5" />
+                                    <Trash2Icon className="text-primary-red-pink-normal size-5" />
                                   </Button>
                                 )}
                               </div>
@@ -1271,7 +1274,6 @@ export const DataTrainingComponent = () => {
 export const DataTrainingFooter = () => {
   const {
     setStepKey,
-    setProgressPanelIndex,
     isUploadingTrainingFile,
     isUpdatingTrainingData,
     setIsUpdatingTrainingData,
@@ -1285,7 +1287,7 @@ export const DataTrainingFooter = () => {
 
   const { sessionId } = useContext(GlobalContext);
 
-  const { markerVectorLayer, markerArray } = useContext(MapContext);
+  const { markerArray } = useContext(MapContext);
 
   const t = useTranslations("InteractivePanel");
   const { isSaving, runWithSaving } = useSavingTransition();
@@ -1299,6 +1301,12 @@ export const DataTrainingFooter = () => {
     isSampleQualityLoading;
 
   const isBackDisabled = isUploadingTrainingFile || isUpdatingTrainingData;
+
+  // Next lands on step 3's summary screen (DataTrainingSummary), which then
+  // moves on to step 4. Markers stay visible there.
+  const goToSummary = () => {
+    setStepKey(PANEL_COMPONENT_KEY.DATA_TRAINING_SUMMARY);
+  };
 
   // Same class-sync as the Generate button: the uploaded-classes flow never
   // posted its edited scheme, and POST /training-data validates class_ids
@@ -1353,9 +1361,7 @@ export const DataTrainingFooter = () => {
           const json = await response.json().catch(() => null);
           throw new Error(String(json?.error?.message || response.status));
         }
-        setStepKey(PANEL_COMPONENT_KEY.LULC_PARAMS);
-        markerVectorLayer?.setOpacity(0);
-        setProgressPanelIndex(3);
+        goToSummary();
         setIsTrainingDataChanged(false);
       })
       .catch((e) => {
@@ -1372,12 +1378,8 @@ export const DataTrainingFooter = () => {
   };
 
   const onClickNext = () => {
-    // console.log("istraining chaned", isTrainingDataChanged);
-    // return;
     if (!isTrainingDataChanged) {
-      setStepKey(PANEL_COMPONENT_KEY.LULC_PARAMS);
-      markerVectorLayer?.setOpacity(0);
-      setProgressPanelIndex(3);
+      goToSummary();
       return;
     }
 
@@ -1388,18 +1390,13 @@ export const DataTrainingFooter = () => {
       return;
     }
 
-    setStepKey(PANEL_COMPONENT_KEY.LULC_PARAMS);
-    markerVectorLayer?.setOpacity(0);
-    setProgressPanelIndex(3);
+    goToSummary();
     setIsTrainingDataChanged(false);
     return;
   };
 
-  const onClickBack = () => {
-    setProgressPanelIndex(1);
-    markerVectorLayer?.setOpacity(0);
-    setStepKey(PANEL_COMPONENT_KEY.DEFINE_LUC);
-  };
+  const { goToStep } = useStepNavigation();
+  const onClickBack = () => goToStep(2);
 
   return (
     <div className="p-3 pt-4 gap-x-4 flex flex-row">

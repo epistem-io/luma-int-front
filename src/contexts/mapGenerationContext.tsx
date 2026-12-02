@@ -2,15 +2,29 @@
 
 import {
   AREA_SCOPING_TYPE,
+  FEATURE_PREDICTOR_OPTIMIZER,
   PANEL_COMPONENT_KEY,
   POINTING_TYPE,
   TRAINING_DATA_SEPARABILITY_URL
 } from "@/constants";
 import {
+  fetchAvailablePredictors,
+  fetchPredictorSeparability,
+  latestRecommendation,
+  type OptimizerProgress,
+  pruneSelectedPredictors,
+  recommendedAvailableIds,
+  shouldAutoApplyRecommendation,
+  streamPredictorOptimizer,
+} from "@/lib/predictorsApi";
+import { type CompositeKey, isViewOnly } from "@/lib/stepRules";
+import {
   createContext,
   Dispatch,
   PropsWithChildren,
   SetStateAction,
+  useEffect,
+  useRef,
   useState,
 } from "react";
 
@@ -29,10 +43,13 @@ export type LULCSummaryEditSection =
 export type LULCParamsAccordionSection =
   | ""
   | "predictor"
+  | "predictor-quality"
   | "random-forest"
   | "data-validation";
 
 export type DataTrainingActiveTab = "upload" | "oss";
+
+export type PredictorOptimizerStatus = "idle" | "running" | "error";
 
 /** Optional tuning for the separability analysis (see LumaLite Module 4). */
 export interface SampleQualityOptions {
@@ -225,6 +242,39 @@ export interface MapGenerationContextType {
   setIsYourMapDialogVisible: Dispatch<SetStateAction<boolean>>;
   selectedPredictors: string[];
   setSelectedPredictors: Dispatch<SetStateAction<string[]>>;
+  /** Step 4's predictor options from the backend; null until loaded. */
+  predictorListing: PredictorListing | null;
+  isPredictorListingLoading: boolean;
+  predictorListingError: string;
+  fetchPredictorListing: (sessionId: string) => void;
+  /** Last result of the predictor optimizer; null when it has not run. */
+  predictorRecommendation: PredictorRecommendation | null;
+  predictorOptimizerStatus: PredictorOptimizerStatus;
+  /** Progress of the running optimizer; null before its first line. */
+  predictorOptimizerProgress: OptimizerProgress | null;
+  predictorOptimizerError: string;
+  startPredictorOptimizer: (sessionId: string) => void;
+  applyPredictorRecommendation: () => void;
+  /** Last separability check with predictors; null when none was run. */
+  predictorSeparability: PredictorSeparabilityResult | null;
+  isPredictorSeparabilityLoading: boolean;
+  predictorSeparabilityError: string;
+  checkPredictorSeparability: (
+    sessionId: string,
+    predictorIds: string[],
+  ) => void;
+  /** "Set Predictor" was pressed for the current ticks (step 4). */
+  isPredictorSelectionSet: boolean;
+  setIsPredictorSelectionSet: Dispatch<SetStateAction<boolean>>;
+  /** Back in the predictor list after "No, try other predictors". */
+  isReselectingPredictors: boolean;
+  setIsReselectingPredictors: Dispatch<SetStateAction<boolean>>;
+  /** "Yes, continue" was pressed on the current score comparison. */
+  isPredictorQualityAccepted: boolean;
+  setIsPredictorQualityAccepted: Dispatch<SetStateAction<boolean>>;
+  /** "Set Variable" was pressed for the current model settings. */
+  isModelSettingsSet: boolean;
+  setIsModelSettingsSet: Dispatch<SetStateAction<boolean>>;
   numberOfTrees: string;
   setNumberOfTrees: Dispatch<SetStateAction<string>>;
   numberOfTreesError: string;
@@ -239,6 +289,14 @@ export interface MapGenerationContextType {
   /** True while the user is redoing step 4 via "Improve Accuracy" from step 5. */
   isImprovementMode: boolean;
   setIsImprovementMode: Dispatch<SetStateAction<boolean>>;
+  /** Set on step 1's first Next; from then on only the satellite is editable. */
+  hasLeftStep1: boolean;
+  setHasLeftStep1: Dispatch<SetStateAction<boolean>>;
+  /** Furthest progress index reached; the step bar may jump forward to it. */
+  furthestProgressIndex: number;
+  setFurthestProgressIndex: Dispatch<SetStateAction<number>>;
+  /** Satellite + cloud cover the current sample-quality score was computed on. */
+  sampleQualityComposite: CompositeKey | null;
   resetMapGenerationState: () => void;
   quickManualSampling: boolean;
   setQuickManualSampling: Dispatch<SetStateAction<boolean>>;
@@ -400,6 +458,28 @@ const DEFAULT_VALUE: MapGenerationContextType = {
   setIsYourMapDialogVisible: () => {},
   selectedPredictors: [],
   setSelectedPredictors: () => {},
+  predictorListing: null,
+  isPredictorListingLoading: false,
+  predictorListingError: "",
+  fetchPredictorListing: () => {},
+  predictorRecommendation: null,
+  predictorOptimizerStatus: "idle",
+  predictorOptimizerProgress: null,
+  predictorOptimizerError: "",
+  startPredictorOptimizer: () => {},
+  applyPredictorRecommendation: () => {},
+  predictorSeparability: null,
+  isPredictorSeparabilityLoading: false,
+  predictorSeparabilityError: "",
+  checkPredictorSeparability: () => {},
+  isPredictorSelectionSet: false,
+  setIsPredictorSelectionSet: () => {},
+  isReselectingPredictors: false,
+  setIsReselectingPredictors: () => {},
+  isPredictorQualityAccepted: false,
+  setIsPredictorQualityAccepted: () => {},
+  isModelSettingsSet: false,
+  setIsModelSettingsSet: () => {},
   numberOfTrees: "150",
   setNumberOfTrees: () => {},
   numberOfTreesError: "",
@@ -412,6 +492,11 @@ const DEFAULT_VALUE: MapGenerationContextType = {
   setSplitRatio: () => {},
   isImprovementMode: false,
   setIsImprovementMode: () => {},
+  hasLeftStep1: false,
+  setHasLeftStep1: () => {},
+  furthestProgressIndex: 0,
+  setFurthestProgressIndex: () => {},
+  sampleQualityComposite: null,
   resetMapGenerationState: () => {},
   quickManualSampling: false,
   setQuickManualSampling: () => {},
@@ -630,6 +715,9 @@ const MapGenerationContextContainer = (props: PropsWithChildren) => {
   );
 
   const [sampleQuality, setSampleQuality] = useState(DEFAULT_VALUE.sampleQuality);
+  const [sampleQualityComposite, setSampleQualityComposite] = useState(
+    DEFAULT_VALUE.sampleQualityComposite,
+  );
 
   const [isSampleQualityLoading, setIsSampleQualityLoading] = useState(
     DEFAULT_VALUE.isSampleQualityLoading,
@@ -675,6 +763,10 @@ const MapGenerationContextContainer = (props: PropsWithChildren) => {
       params.set("max_pixels_per_class", String(options.maxPixelsPerClass));
     }
 
+    // The score is only valid for the composite it ran on (see
+    // isScoreStaleForComposite); remember which one that was.
+    const composite = { satelliteSource, maximumCloudCover };
+
     fetch(`${TRAINING_DATA_SEPARABILITY_URL}?${params}`)
       .then(async (res) => {
         const json: SampleQualityRes = await res.json();
@@ -684,6 +776,7 @@ const MapGenerationContextContainer = (props: PropsWithChildren) => {
         }
 
         setSampleQuality(json.sample_quality);
+        setSampleQualityComposite(composite);
         setSampleQualityGenerated(true);
       })
       .catch((err) => {
@@ -699,6 +792,185 @@ const MapGenerationContextContainer = (props: PropsWithChildren) => {
 
   const [selectedPredictors, setSelectedPredictors] = useState<string[]>(
     DEFAULT_VALUE.selectedPredictors,
+  );
+
+  const [predictorListing, setPredictorListing] =
+    useState<PredictorListing | null>(DEFAULT_VALUE.predictorListing);
+  const [isPredictorListingLoading, setIsPredictorListingLoading] = useState(
+    DEFAULT_VALUE.isPredictorListingLoading,
+  );
+  const [predictorListingError, setPredictorListingError] = useState(
+    DEFAULT_VALUE.predictorListingError,
+  );
+
+  // Step 4's predictor options: what the backend says the session's
+  // satellite and period support.
+  const fetchPredictorListing = (sessionId: string) => {
+    setIsPredictorListingLoading(true);
+    setPredictorListingError("");
+
+    fetchAvailablePredictors(sessionId)
+      .then((listing) => {
+        setPredictorListing(listing);
+        // The listing also carries the session's saved optimizer result.
+        // Ignored while the optimizer is off, so that a result saved earlier
+        // does not tick predictors by itself.
+        if (FEATURE_PREDICTOR_OPTIMIZER) {
+          setPredictorRecommendation((current) =>
+            latestRecommendation(current, listing.recommendation),
+          );
+        }
+        // Drop what the session can no longer use (an old checkpoint, or the
+        // satellite or period changed since the selection was made).
+        setSelectedPredictors((current) =>
+          pruneSelectedPredictors(current, listing),
+        );
+      })
+      .catch((err) => {
+        // Without a fresh answer the old options may be wrong: hide them.
+        setPredictorListing(null);
+        setPredictorListingError(String(err?.message || err));
+      })
+      .finally(() => {
+        setIsPredictorListingLoading(false);
+      });
+  };
+
+  const [predictorRecommendation, setPredictorRecommendation] =
+    useState<PredictorRecommendation | null>(
+      DEFAULT_VALUE.predictorRecommendation,
+    );
+  const [predictorOptimizerStatus, setPredictorOptimizerStatus] =
+    useState<PredictorOptimizerStatus>(DEFAULT_VALUE.predictorOptimizerStatus);
+  const [predictorOptimizerProgress, setPredictorOptimizerProgress] =
+    useState<OptimizerProgress | null>(
+      DEFAULT_VALUE.predictorOptimizerProgress,
+    );
+  const [predictorOptimizerError, setPredictorOptimizerError] = useState(
+    DEFAULT_VALUE.predictorOptimizerError,
+  );
+  // The running request: a second start is ignored and a reset can stop it.
+  const predictorOptimizerAbort = useRef<AbortController | null>(null);
+  // `created` of the last result that was ticked automatically; each result
+  // is applied at most once (see shouldAutoApplyRecommendation).
+  const appliedPredictorRecommendation = useRef<string | null>(null);
+
+  // The predictor optimizer runs here rather than in the step 4 panel, so
+  // that moving between steps does not stop a run of several minutes.
+  const startPredictorOptimizer = (sessionId: string) => {
+    if (!FEATURE_PREDICTOR_OPTIMIZER) return;
+    if (predictorOptimizerAbort.current) return;
+
+    const controller = new AbortController();
+    predictorOptimizerAbort.current = controller;
+    setPredictorOptimizerStatus("running");
+    setPredictorOptimizerProgress(null);
+    setPredictorOptimizerError("");
+
+    streamPredictorOptimizer(
+      sessionId,
+      { onProgress: setPredictorOptimizerProgress },
+      controller.signal,
+    )
+      .then((recommendation) => {
+        setPredictorRecommendation(recommendation);
+        setPredictorOptimizerStatus("idle");
+      })
+      .catch((err) => {
+        // Aborted by a session reset, which has already cleared the state.
+        if (controller.signal.aborted) return;
+        setPredictorOptimizerError(String(err?.message || err));
+        setPredictorOptimizerStatus("error");
+      })
+      .finally(() => {
+        if (predictorOptimizerAbort.current === controller) {
+          predictorOptimizerAbort.current = null;
+        }
+      });
+  };
+
+  // "Use recommended": replace the selection with the recommendation.
+  const applyPredictorRecommendation = () => {
+    if (!predictorRecommendation) return;
+    appliedPredictorRecommendation.current = predictorRecommendation.created;
+    setSelectedPredictors(
+      recommendedAvailableIds(predictorRecommendation, predictorListing),
+    );
+  };
+
+  // Pre-selection: a current recommendation is ticked for a user who has
+  // not chosen anything. Never for the default classification or once a map
+  // exists, and never over an existing selection.
+  useEffect(() => {
+    if (!predictorRecommendation || !predictorListing) return;
+    if (isAutoPointsFlow || isViewOnly(progressPanelIndex, stepKey)) return;
+    if (
+      !shouldAutoApplyRecommendation({
+        recommendation: predictorRecommendation,
+        selected: selectedPredictors,
+        appliedCreated: appliedPredictorRecommendation.current,
+      })
+    ) {
+      return;
+    }
+
+    appliedPredictorRecommendation.current = predictorRecommendation.created;
+    setSelectedPredictors(
+      recommendedAvailableIds(predictorRecommendation, predictorListing),
+    );
+  }, [predictorRecommendation, predictorListing]);
+
+  const [predictorSeparability, setPredictorSeparability] =
+    useState<PredictorSeparabilityResult | null>(
+      DEFAULT_VALUE.predictorSeparability,
+    );
+  const [isPredictorSeparabilityLoading, setIsPredictorSeparabilityLoading] =
+    useState(DEFAULT_VALUE.isPredictorSeparabilityLoading);
+  const [predictorSeparabilityError, setPredictorSeparabilityError] = useState(
+    DEFAULT_VALUE.predictorSeparabilityError,
+  );
+  // Bumped per check and on reset, so an answer to an older check is ignored.
+  const predictorSeparabilityRequest = useRef(0);
+
+  // Step 4: class separability with the ticked predictors, against the
+  // satellite bands alone. Kept here so the result survives a step change.
+  const checkPredictorSeparability = (
+    sessionId: string,
+    predictorIds: string[],
+  ) => {
+    predictorSeparabilityRequest.current += 1;
+    const current = predictorSeparabilityRequest.current;
+    setIsPredictorSeparabilityLoading(true);
+    setPredictorSeparabilityError("");
+
+    fetchPredictorSeparability(sessionId, predictorIds)
+      .then((result) => {
+        if (current !== predictorSeparabilityRequest.current) return;
+        setPredictorSeparability(result);
+      })
+      .catch((err) => {
+        if (current !== predictorSeparabilityRequest.current) return;
+        setPredictorSeparabilityError(String(err?.message || err));
+      })
+      .finally(() => {
+        if (current !== predictorSeparabilityRequest.current) return;
+        setIsPredictorSeparabilityLoading(false);
+      });
+  };
+
+  // Step 4 walks through three cards: set the predictors, compare the score,
+  // then the model settings. Kept here because the cards are siblings.
+  const [isPredictorSelectionSet, setIsPredictorSelectionSet] = useState(
+    DEFAULT_VALUE.isPredictorSelectionSet,
+  );
+  const [isReselectingPredictors, setIsReselectingPredictors] = useState(
+    DEFAULT_VALUE.isReselectingPredictors,
+  );
+  const [isPredictorQualityAccepted, setIsPredictorQualityAccepted] = useState(
+    DEFAULT_VALUE.isPredictorQualityAccepted,
+  );
+  const [isModelSettingsSet, setIsModelSettingsSet] = useState(
+    DEFAULT_VALUE.isModelSettingsSet,
   );
 
   const [numberOfTrees, setNumberOfTrees] = useState<string>(
@@ -728,6 +1000,18 @@ const MapGenerationContextContainer = (props: PropsWithChildren) => {
   const [isImprovementMode, setIsImprovementMode] = useState(
     DEFAULT_VALUE.isImprovementMode,
   );
+
+  const [hasLeftStep1, setHasLeftStep1] = useState(DEFAULT_VALUE.hasLeftStep1);
+
+  const [furthestProgressIndex, setFurthestProgressIndex] = useState(
+    DEFAULT_VALUE.furthestProgressIndex,
+  );
+  // Moving forward raises the mark; only step resets lower it.
+  useEffect(() => {
+    setFurthestProgressIndex((furthest) =>
+      Math.max(furthest, progressPanelIndex),
+    );
+  }, [progressPanelIndex]);
 
   const resetMapGenerationState = () => {
     setProgressPanelIndex(DEFAULT_VALUE.progressPanelIndex);
@@ -806,6 +1090,26 @@ const MapGenerationContextContainer = (props: PropsWithChildren) => {
     setIsLULCParamsChanged(DEFAULT_VALUE.isLULCParamsChanged);
     setIsYourMapDialogVisible(DEFAULT_VALUE.isYourMapDialogVisible);
     setSelectedPredictors(DEFAULT_VALUE.selectedPredictors);
+    setPredictorListing(DEFAULT_VALUE.predictorListing);
+    setIsPredictorListingLoading(DEFAULT_VALUE.isPredictorListingLoading);
+    setPredictorListingError(DEFAULT_VALUE.predictorListingError);
+    predictorOptimizerAbort.current?.abort();
+    predictorOptimizerAbort.current = null;
+    appliedPredictorRecommendation.current = null;
+    setPredictorRecommendation(DEFAULT_VALUE.predictorRecommendation);
+    setPredictorOptimizerStatus(DEFAULT_VALUE.predictorOptimizerStatus);
+    setPredictorOptimizerProgress(DEFAULT_VALUE.predictorOptimizerProgress);
+    setPredictorOptimizerError(DEFAULT_VALUE.predictorOptimizerError);
+    predictorSeparabilityRequest.current += 1;
+    setPredictorSeparability(DEFAULT_VALUE.predictorSeparability);
+    setIsPredictorSeparabilityLoading(
+      DEFAULT_VALUE.isPredictorSeparabilityLoading,
+    );
+    setPredictorSeparabilityError(DEFAULT_VALUE.predictorSeparabilityError);
+    setIsPredictorSelectionSet(DEFAULT_VALUE.isPredictorSelectionSet);
+    setIsReselectingPredictors(DEFAULT_VALUE.isReselectingPredictors);
+    setIsPredictorQualityAccepted(DEFAULT_VALUE.isPredictorQualityAccepted);
+    setIsModelSettingsSet(DEFAULT_VALUE.isModelSettingsSet);
     setNumberOfTrees(DEFAULT_VALUE.numberOfTrees);
     setNumberOfTreesError(DEFAULT_VALUE.numberOfTreesError);
     setMinLeafPopulation(DEFAULT_VALUE.minLeafPopulation);
@@ -813,6 +1117,9 @@ const MapGenerationContextContainer = (props: PropsWithChildren) => {
     setSplitRatio(DEFAULT_VALUE.splitRatio);
     setQuickManualSampling(DEFAULT_VALUE.quickManualSampling);
     setIsImprovementMode(DEFAULT_VALUE.isImprovementMode);
+    setHasLeftStep1(DEFAULT_VALUE.hasLeftStep1);
+    setFurthestProgressIndex(DEFAULT_VALUE.furthestProgressIndex);
+    setSampleQualityComposite(DEFAULT_VALUE.sampleQualityComposite);
 
     if (typeof document === "undefined") return;
 
@@ -977,6 +1284,28 @@ const MapGenerationContextContainer = (props: PropsWithChildren) => {
     setIsYourMapDialogVisible,
     selectedPredictors,
     setSelectedPredictors,
+    predictorListing,
+    isPredictorListingLoading,
+    predictorListingError,
+    fetchPredictorListing,
+    predictorRecommendation,
+    predictorOptimizerStatus,
+    predictorOptimizerProgress,
+    predictorOptimizerError,
+    startPredictorOptimizer,
+    applyPredictorRecommendation,
+    predictorSeparability,
+    isPredictorSeparabilityLoading,
+    predictorSeparabilityError,
+    checkPredictorSeparability,
+    isPredictorSelectionSet,
+    setIsPredictorSelectionSet,
+    isReselectingPredictors,
+    setIsReselectingPredictors,
+    isPredictorQualityAccepted,
+    setIsPredictorQualityAccepted,
+    isModelSettingsSet,
+    setIsModelSettingsSet,
     numberOfTrees,
     setNumberOfTrees,
     numberOfTreesError,
@@ -989,6 +1318,11 @@ const MapGenerationContextContainer = (props: PropsWithChildren) => {
     setSplitRatio,
     isImprovementMode,
     setIsImprovementMode,
+    hasLeftStep1,
+    setHasLeftStep1,
+    furthestProgressIndex,
+    setFurthestProgressIndex,
+    sampleQualityComposite,
     resetMapGenerationState,
     quickManualSampling,
     setQuickManualSampling,
