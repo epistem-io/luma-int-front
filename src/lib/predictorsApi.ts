@@ -392,8 +392,10 @@ export const formatLegendValue = (value: number) => {
 
 // ---------------------------------------------------------------------------
 // Separability with predictors (GET /luma/training-data/separability with
-// ?predictors=): the usual result computed on the satellite bands plus the
-// ticked predictors, and a before/after comparison.
+// ?predictors=): the usual TD result computed on the satellite bands plus
+// the ticked predictors, and a before/after comparison with the bands alone.
+// TD only rises when bands are added, so the comparison also carries the
+// silhouette score of both sets, which says whether the predictors helped.
 
 export const fetchPredictorSeparability = async (
   sessionId: string,
@@ -470,8 +472,8 @@ export const formatShare = (ratio: number) => `${Math.round(ratio * 100)}%`;
 
 // ---------------------------------------------------------------------------
 // Step 4 layout: the Predictor Selection card and the Predictor selection
-// quality card, which sets the score with predictors beside the score from
-// step 3 (both are the usual Mean TD summary).
+// quality card, which sets the score with predictors beside the score
+// without them (silhouette scores; step 3's TD score until the first check).
 
 /** What the note at the top of the Predictor Selection card is about. */
 export type PredictorNoteState =
@@ -511,10 +513,10 @@ export const defaultOpenPredictorGroups = (
 };
 
 /**
- * The two scores the quality card compares. Before a step 4 check, the left
- * one is the score from step 3 (when the user ran it there). A check returns
- * the satellite-bands-only score of the same run, which then replaces it so
- * that both sides are computed the same way.
+ * The two scores the quality card shows, both TD. "Without predictor" is
+ * the score from step 3 and stays that one: a check does not replace it.
+ * Only when step 3 was never run does the check's satellite-bands-only score
+ * fill it in. "With predictor" is the check's score with the predictors.
  */
 export const qualityScores = (
   stepThree: SampleQualityResult | null,
@@ -524,34 +526,31 @@ export const qualityScores = (
 
   const sets = separabilitySets(check.comparison);
   return {
-    before: sets.before?.td ?? stepThree,
+    before: stepThree ?? sets.before?.td ?? null,
     after: sets.after?.td ?? check.sample_quality,
   };
 };
 
-export type ScoreDirection = "up" | "same" | "down";
-
 /**
- * The change in Mean TD from the left score to the right one, at the two
- * decimals the scores are shown with.
+ * Whether the predictors helped, for the question about the score. Read from
+ * the silhouette score of the check's two sets, which is comparable across
+ * them: the TD the card shows only rises when bands are added. A check
+ * without a silhouette change (too few samples to compute one) falls back
+ * to the change in Mean TD, so the question can still be answered. Null
+ * while there are not two scores to compare.
  */
-export const scoreChange = (
+export const scoreVerdict = (
+  check: PredictorSeparabilityResult | null,
   before: SampleQualityResult | null,
   after: SampleQualityResult | null,
-): { delta: number; direction: ScoreDirection } | null => {
-  if (!before || !after) return null;
+): Exclude<SeparabilityVerdict, "unknown"> | null => {
+  if (!check || !before || !after) return null;
 
-  // + 0 turns a rounded -0 into 0.
-  const delta = Math.round((after.mean_td - before.mean_td) * 100) / 100 + 0;
-  return {
-    delta,
-    direction: delta > 0 ? "up" : delta < 0 ? "down" : "same",
-  };
+  const verdict = separabilityVerdict(
+    check.comparison.silhouette_change ?? after.mean_td - before.mean_td,
+  );
+  return verdict === "unknown" ? null : verdict;
 };
-
-/** "+0.52", "-0.12", "0.00". */
-export const formatScoreDelta = (delta: number) =>
-  `${delta > 0 ? "+" : ""}${delta.toFixed(2)}`;
 
 export type StepFourScoreState =
   | "loading"
@@ -645,9 +644,9 @@ export const stepFourProgress = (input: {
 };
 
 /**
- * A count tile's label ("Good > 1.8") as its name and its range, so the
- * tile can show them on two lines. A label with no range, or with nothing
- * before it, stays whole.
+ * A count tile's label ("Good > 1.8") as its name and its range, so a
+ * tile can show the name without the range. A label with no range, or with
+ * nothing before it, stays whole.
  */
 export const splitScoreTileLabel = (label: string): [string, string] => {
   const match = label.match(/^(.*?)\s*((?:[<>\u2264\u2265]=?\s*)?\d.*)$/);

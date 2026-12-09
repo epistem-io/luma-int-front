@@ -146,19 +146,28 @@ export const SelectPredictorAccordion = () => {
   const preview = usePredictorPreview();
   const [isDownloading, setIsDownloading] = useState(false);
 
+  // While the optimizer runs, the list waits for its choice: every group is
+  // closed and stays closed, so nothing can be ticked (or set) until the
+  // result is in. The running note above the list says why.
+  const isOptimizing =
+    !isAutoPointsFlow && !isViewOnly && predictorOptimizerStatus === "running";
+
   // Which groups are open. Null until the user touches the list: until then
   // the groups holding a ticked predictor are open, so an automatic choice
   // that arrives late is never hidden in a closed group.
   const [openGroups, setOpenGroups] = useState<string[] | null>(null);
-  const shownOpenGroups =
-    openGroups ?? defaultOpenPredictorGroups(groups, selectedPredictors);
+  const shownOpenGroups = isOptimizing
+    ? []
+    : (openGroups ?? defaultOpenPredictorGroups(groups, selectedPredictors));
 
-  const toggleGroup = (key: string) =>
+  const toggleGroup = (key: string) => {
+    if (isOptimizing) return;
     setOpenGroups(
       shownOpenGroups.includes(key)
         ? shownOpenGroups.filter((openKey) => openKey !== key)
         : [...shownOpenGroups, key],
     );
+  };
 
   // One GeoTIFF with a band per ticked predictor.
   const downloadSelected = async () => {
@@ -200,6 +209,7 @@ export const SelectPredictorAccordion = () => {
     );
 
   const togglePredictor = (predictorId: string, checked: boolean) => {
+    if (isOptimizing) return;
     // From the first tick on, the groups stay as the user sees them.
     setOpenGroups(shownOpenGroups);
     setSelectedPredictors((currentPredictors) => {
@@ -321,7 +331,9 @@ export const SelectPredictorAccordion = () => {
             })}
           </p>
 
-          {isReselecting && predictorSeparability ? (
+          {/* A run in progress always shows its note: it is what explains
+              the locked list. */}
+          {isReselecting && predictorSeparability && !isOptimizing ? (
             <ReselectBox
               checkedLabels={predictorLabels(
                 predictorSeparability.comparison.predictors,
@@ -429,9 +441,17 @@ export const SelectPredictorAccordion = () => {
                   <Collapsible
                     key={group.key}
                     open={isOpen}
+                    disabled={isOptimizing}
                     onOpenChange={() => toggleGroup(group.key)}
                   >
-                    <CollapsibleTrigger className="flex w-full cursor-pointer flex-row items-center justify-between gap-x-3 py-2 text-left">
+                    <CollapsibleTrigger
+                      className={cn(
+                        "flex w-full flex-row items-center justify-between gap-x-3 py-2 text-left",
+                        isOptimizing
+                          ? "cursor-not-allowed opacity-60"
+                          : "cursor-pointer",
+                      )}
+                    >
                       <p className="font-aptos text-base font-semibold leading-6 text-text-icons-base-main">
                         {groupLabel(group.key)}
                       </p>
@@ -558,7 +578,7 @@ export const SelectPredictorAccordion = () => {
           {canEdit && groups.length > 0 && (
             <Button
               variant="primary"
-              disabled={!canSetPredictors}
+              disabled={!canSetPredictors || isOptimizing}
               onClick={setPredictors}
             >
               {isReselecting
@@ -643,8 +663,8 @@ const PredictorSelectionNote = ({
           )}{" "}
           ({percent}%).{" "}
           {translateOr(
-            "lulcParams.optimizer.keepChoosing",
-            "You can keep choosing predictors meanwhile.",
+            "lulcParams.optimizer.listLocked",
+            "The predictor list is locked until this finishes.",
           )}
         </p>
       </div>
@@ -740,8 +760,7 @@ const ReselectBox = ({
               LEVEL_BADGE[score.overall],
             )}
           >
-            {tInteractive(sampleQualityOverallKey(score.overall))} ·{" "}
-            {score.mean_td.toFixed(2)}
+            {tInteractive(sampleQualityOverallKey(score.overall))}
           </span>
         )}
       </div>

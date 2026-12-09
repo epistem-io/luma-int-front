@@ -45,33 +45,55 @@ const DetailSection = ({
   );
 };
 
+// Shared column widths so every class table draws its column lines in the
+// same, predictable places instead of wherever its content happens to land.
+const INDEX_COL_WIDTH = "48px";
+const CLASS_ID_COL_WIDTH = "96px";
+// Metric columns are sized from the dialog's scroll area (the @container
+// below), not from each table, so they get the same pixel width in the
+// class-level table and the error-matrix table. Both tables end at the same
+// right edge, so their metric column lines land in the same place on screen.
+const METRIC_COL_WIDTH = "12cqw";
+const SUMMARY_METRIC_COL_WIDTH = "20%";
+
 // Dataframe-style table (grey header, optional leading index column,
 // bordered cells, right-aligned numbers) matching the reference design.
+// Fixed layout: columns take their `width` (the rest share what is left), so
+// column lines stay put regardless of cell content.
 const DataTable = ({
   headers,
   rows,
   showIndex = false,
   headerVariant = "default",
 }: {
-  headers: { label: string; align?: "left" | "right" }[];
+  headers: { label: string; align?: "left" | "right"; width?: string }[];
   rows: (string | number)[][];
   showIndex?: boolean;
   headerVariant?: "default" | "secondary";
 }) => {
   const alignClass = (align?: "left" | "right") =>
-    align === "right" ? "text-right" : "text-left";
+    align === "right" ? "text-right tabular-nums" : "text-left";
   const headerBg =
     headerVariant === "secondary" ? "bg-[#FAEDF2]" : "bg-[#F7F8FA]";
 
   return (
     <div className="rounded-[8px] border border-[#E4E5EA] overflow-x-auto bg-white">
-      <table className="w-full border-collapse">
+      <table className="w-full table-fixed border-collapse">
+        <colgroup>
+          {showIndex && <col style={{ width: INDEX_COL_WIDTH }} />}
+          {headers.map((h) => (
+            <col
+              key={h.label}
+              style={h.width ? { width: h.width } : undefined}
+            />
+          ))}
+        </colgroup>
         <thead>
           <tr>
             {showIndex && (
               <th
                 className={cn(
-                  "w-12 px-3 py-2 border-b border-r border-[#E4E5EA]",
+                  "px-3 py-2 border-b border-r border-[#E4E5EA]",
                   headerBg,
                 )}
               />
@@ -97,7 +119,7 @@ const DataTable = ({
             // eslint-disable-next-line react/no-array-index-key
             <tr key={`row-${rowIndex}`}>
               {showIndex && (
-                <td className="px-3 py-2 border-b border-r border-[#EFEFF3] font-aptos text-sm font-regular leading-5 text-[#7D8398] text-right">
+                <td className="px-3 py-2 border-b border-r border-[#EFEFF3] font-aptos text-sm font-regular leading-5 text-[#7D8398] text-right tabular-nums">
                   {rowIndex}
                 </td>
               )}
@@ -105,7 +127,7 @@ const DataTable = ({
                 <td
                   key={`cell-${rowIndex}-${cellIndex}`}
                   className={cn(
-                    "px-3 py-2 border-b border-r border-[#EFEFF3] last:border-r-0 font-aptos text-sm font-regular leading-5 text-text-icons-base-main",
+                    "px-3 py-2 border-b border-r border-[#EFEFF3] last:border-r-0 font-aptos text-sm font-regular leading-5 text-text-icons-base-main break-words",
                     alignClass(headers[cellIndex]?.align),
                   )}
                 >
@@ -400,7 +422,7 @@ export const ModelAccuracyDetailDialog = ({
           {t("yourMap.modelAccuracyDetailTitle")}
         </DialogTitle>
 
-        <div className="space-y-4 overflow-y-auto min-h-0 pr-1">
+        <div className="@container space-y-4 overflow-y-auto min-h-0 pr-1">
           <div className="grid grid-cols-[210px_1fr] gap-4 items-stretch">
             {/* Overall model accuracy */}
             <DetailSection title={t("yourMap.modelOverallResultTitle")}>
@@ -472,12 +494,32 @@ export const ModelAccuracyDetailDialog = ({
                 <DataTable
                   showIndex
                   headers={[
-                    { label: t("yourMap.detailClassId"), align: "right" },
+                    {
+                      label: t("yourMap.detailClassId"),
+                      align: "right",
+                      width: CLASS_ID_COL_WIDTH,
+                    },
                     { label: t("yourMap.detailClassName") },
-                    { label: t("yourMap.recallHeader"), align: "right" },
-                    { label: t("yourMap.precisionHeader"), align: "right" },
-                    { label: t("yourMap.f1Header"), align: "right" },
-                    { label: t("yourMap.gmeanHeader"), align: "right" },
+                    {
+                      label: t("yourMap.recallHeader"),
+                      align: "right",
+                      width: METRIC_COL_WIDTH,
+                    },
+                    {
+                      label: t("yourMap.precisionHeader"),
+                      align: "right",
+                      width: METRIC_COL_WIDTH,
+                    },
+                    {
+                      label: t("yourMap.f1Header"),
+                      align: "right",
+                      width: METRIC_COL_WIDTH,
+                    },
+                    {
+                      label: t("yourMap.gmeanHeader"),
+                      align: "right",
+                      width: METRIC_COL_WIDTH,
+                    },
                   ]}
                   rows={displayClasses.map((c) => {
                     const entry = perClass[c.class_id];
@@ -516,14 +558,17 @@ export const ModelAccuracyDetailDialog = ({
                       {
                         label: t("yourMap.thematicCorrectPredictions"),
                         align: "right",
+                        width: SUMMARY_METRIC_COL_WIDTH,
                       },
                       {
                         label: t("yourMap.thematicTotalSamples"),
                         align: "right",
+                        width: SUMMARY_METRIC_COL_WIDTH,
                       },
                       {
                         label: t("yourMap.thematicClassAccuracy"),
                         align: "right",
+                        width: SUMMARY_METRIC_COL_WIDTH,
                       },
                     ]}
                     rows={displayClasses.map((c) => {
@@ -567,16 +612,38 @@ export const ModelAccuracyDetailDialog = ({
                 </div>
               </div>
 
-              {/* Table 3: per-class recall/F1/G-mean, full width */}
+              {/* Table 3: per-class recall/precision/F1/G-mean, full width.
+                  Same columns as the class-level table so their lines match. */}
               <DataTable
                 showIndex
                 headerVariant="secondary"
                 headers={[
-                  { label: t("yourMap.detailClassId"), align: "right" },
+                  {
+                    label: t("yourMap.detailClassId"),
+                    align: "right",
+                    width: CLASS_ID_COL_WIDTH,
+                  },
                   { label: t("yourMap.detailClassName") },
-                  { label: t("yourMap.recallHeader"), align: "right" },
-                  { label: t("yourMap.f1Header"), align: "right" },
-                  { label: t("yourMap.gmeanHeader"), align: "right" },
+                  {
+                    label: t("yourMap.recallHeader"),
+                    align: "right",
+                    width: METRIC_COL_WIDTH,
+                  },
+                  {
+                    label: t("yourMap.precisionHeader"),
+                    align: "right",
+                    width: METRIC_COL_WIDTH,
+                  },
+                  {
+                    label: t("yourMap.f1Header"),
+                    align: "right",
+                    width: METRIC_COL_WIDTH,
+                  },
+                  {
+                    label: t("yourMap.gmeanHeader"),
+                    align: "right",
+                    width: METRIC_COL_WIDTH,
+                  },
                 ]}
                 rows={displayClasses.map((c) => {
                   const entry = perClass[c.class_id];
@@ -584,6 +651,7 @@ export const ModelAccuracyDetailDialog = ({
                     c.class_id,
                     c.class_name,
                     ((entry?.recall ?? 0) * 100).toFixed(1),
+                    ((entry?.precision ?? 0) * 100).toFixed(1),
                     ((entry?.f1_score ?? 0) * 100).toFixed(1),
                     ((entry?.gmean_score ?? 0) * 100).toFixed(1),
                   ];

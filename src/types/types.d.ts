@@ -329,16 +329,29 @@ interface PredictorDownloadResult {
   skipped: PredictorSkipped[];
 }
 
-interface PredictorSeparabilitySilhouette {
+// The shape of SampleQualityResult, measured with the silhouette score
+// (luma_ge compute_silhouette_analysis) instead of TD. Step 4 does not show
+// it: it tells whether the predictors helped (silhouette_change).
+interface PredictorSilhouetteSummary {
+  metric: "silhouette";
   // Overall silhouette score, -1 to 1; higher = classes further apart.
-  overall: number;
-  level: SampleQualityOverall;
-  mean_pairwise: number;
-  min_pairwise: number;
-  // "Class A vs Class B": the pair with the lowest score.
-  worst_pair: string;
-  // Share of samples that sit closer to another class than to their own.
-  negative_sample_ratio: number;
+  score: number;
+  overall: SampleQualityOverall;
+  // Class pairs by the silhouette of the two classes alone.
+  pair_counts: {
+    good: number;
+    weak: number;
+    poor: number;
+    total: number;
+  };
+  // Classes whose own mean silhouette is good.
+  classes_good: number;
+  classes_total: number;
+  classes_analyzed: number;
+  classes_dropped: SampleQualityDroppedClass[];
+  low_sample_classes: SampleQualityLowSampleClass[];
+  // Samples the score was computed on (a stratified subsample when large).
+  samples_analyzed: number;
 }
 
 interface PredictorSeparabilitySet {
@@ -346,8 +359,9 @@ interface PredictorSeparabilitySet {
   key: string;
   bands: string[];
   num_bands: number;
+  // The score shown for the set, on step 3's scale.
   td: SampleQualityResult | null;
-  silhouette: PredictorSeparabilitySilhouette | null;
+  silhouette: PredictorSilhouetteSummary | null;
 }
 
 interface PredictorSeparabilityComparison {

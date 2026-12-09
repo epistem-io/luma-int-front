@@ -9,13 +9,12 @@ import { Button } from "@/components/ui/button";
 import { GlobalContext } from "@/contexts/globalContext";
 import { MapGenerationContext } from "@/contexts/mapGenerationContext";
 import {
-  formatScoreDelta,
   latestScore,
   qualityCheckBlocker,
   qualityScores,
-  scoreChange,
+  scoreVerdict,
   splitScoreTileLabel,
-  type ScoreDirection,
+  type SeparabilityVerdict,
 } from "@/lib/predictorsApi";
 import { cn } from "@/lib/utils";
 import { ArrowRight, ChevronDown, Star } from "lucide-react";
@@ -43,22 +42,11 @@ const LEVEL_STYLE: Record<
   poor: { card: "bg-danger-50", text: "text-danger-800" },
 };
 
-// The tab above a column: a stronger tint of the column's colour, with a
-// border, so it reads on the dark header.
-const TAB_STYLE: Record<SampleQualityOverall, string> = {
-  good: "border-[#7CC4A4] bg-[#A9DCC4] text-[#17603F]",
-  med: "border-[#E2CF7A] bg-[#F5E7A5] text-[#8A6100]",
-  poor: "border-[#E58E8E] bg-[#F5B8B8] text-[#8B1E1E]",
-};
-
-const DELTA_STYLE: Record<ScoreDirection, string> = {
-  up: "bg-success-50 text-success-700",
-  same: "bg-neutral-100 text-text-icons-base-second",
-  down: "bg-danger-50 text-danger-800",
-};
-
-const VERDICT: Record<ScoreDirection, { key: string; fallback: string }> = {
-  up: {
+const VERDICT: Record<
+  Exclude<SeparabilityVerdict, "unknown">,
+  { key: string; fallback: string }
+> = {
+  better: {
     key: "lulcParams.quality.wentUp",
     fallback:
       "Your score went up after selecting predictors. Continue, or try other predictors to push it further.",
@@ -68,16 +56,19 @@ const VERDICT: Record<ScoreDirection, { key: string; fallback: string }> = {
     fallback:
       "Your score did not change with these predictors. Continue, or try other predictors.",
   },
-  down: {
+  worse: {
     key: "lulcParams.quality.wentDown",
     fallback:
       "Your score went down with these predictors. Try other predictors, or continue anyway.",
   },
 };
 
-// Step 4, second card: the sample score with the set predictors (right)
-// beside the score from step 3 (left), both as Mean TD. "Yes, continue"
-// ticks the card and turns it into a summary of the accepted score.
+// Step 4, second card: the sample score without predictors, and under it
+// the score with the set predictors, both TD. The upper one is step 3's
+// score and does not change when a check runs. Whether the predictors helped
+// is read from the check's silhouette scores (see scoreVerdict). Both are
+// shown as their level (Good, Weak, Poor) only, without figures or ranges. "Yes, continue" ticks the card and turns it into a
+// summary of the accepted score.
 export const PredictorQualityAccordion = () => {
   const tInteractive = useTranslations("InteractivePanel");
   const translateOr = useTranslateOr();
@@ -101,15 +92,13 @@ export const PredictorQualityAccordion = () => {
   // The default classification does not use predictors.
   if (isAutoPointsFlow) return null;
 
-  // Only a check of the current ticks is compared; otherwise the left
-  // column falls back to the score from step 3.
-  const { before, after } = qualityScores(
-    sampleQuality,
-    state === "result" ? predictorSeparability : null,
-  );
-  const change = scoreChange(before, after);
-  // With both scores in, the question about them is shown.
-  const hasVerdict = !!(before && after && change);
+  // Only a check of the current ticks is shown as the score with predictors.
+  const currentCheck = state === "result" ? predictorSeparability : null;
+  const { before, after } = qualityScores(sampleQuality, currentCheck);
+  // Whether the predictors helped. With both scores in, the question about
+  // them is shown.
+  const verdict = scoreVerdict(currentCheck, before, after);
+  const hasVerdict = verdict !== null;
   const blocker = qualityCheckBlocker({
     isSet: isPredictorSelectionSet,
     selected: selectedPredictors,
@@ -140,10 +129,21 @@ export const PredictorQualityAccordion = () => {
   const overallLabel = (result: SampleQualityResult) =>
     tInteractive(sampleQualityOverallKey(result.overall));
 
+  const withoutLabel = translateOr(
+    "lulcParams.quality.withoutPredictor",
+    "Without Predictor",
+  );
+  const withLabel = translateOr(
+    "lulcParams.quality.withPredictor",
+    "With Predictor",
+  );
+
   const recheckButton = !isViewOnly && (
     <div className="space-y-1.5">
       <Button variant="primary" disabled={blocker !== null} onClick={check}>
-        {translateOr("lulcParams.quality.recheck", "Re-Check Score")}
+        {state === "empty"
+          ? translateOr("lulcParams.quality.check", "Check Score")
+          : translateOr("lulcParams.quality.recheck", "Re-Check Score")}
       </Button>
       {blocker !== null && (
         <p className="font-aptos text-xs leading-4.5 text-text-icons-base-second">
@@ -236,7 +236,7 @@ export const PredictorQualityAccordion = () => {
               "border border-primary-pink/30 bg-primary-red-pink-light",
           )}
         >
-        {before && after && change && (
+        {before && after && verdict && (
           <div className="space-y-2.5 p-3">
             <div className="flex flex-row flex-wrap items-center justify-between gap-x-3 gap-y-1">
               <p className="font-aptos text-base font-bold leading-6 text-text-icons-base-main">
@@ -247,27 +247,16 @@ export const PredictorQualityAccordion = () => {
               </p>
               <div className="flex flex-row items-center gap-x-1.5 font-aptos text-[13px] font-bold leading-5">
                 <span className={LEVEL_STYLE[before.overall].text}>
-                  {overallLabel(before)} {before.mean_td.toFixed(2)}
+                  {overallLabel(before)}
                 </span>
                 <ArrowRight className="size-3.5 shrink-0 text-text-icons-base-second" />
                 <span className={LEVEL_STYLE[after.overall].text}>
-                  {overallLabel(after)} {after.mean_td.toFixed(2)}
-                </span>
-                <span
-                  className={cn(
-                    "rounded-md px-1.5 py-0.5 text-xs leading-4",
-                    DELTA_STYLE[change.direction],
-                  )}
-                >
-                  {formatScoreDelta(change.delta)}
+                  {overallLabel(after)}
                 </span>
               </div>
             </div>
             <p className="font-aptos text-sm leading-5 text-text-icons-base-second">
-              {translateOr(
-                VERDICT[change.direction].key,
-                VERDICT[change.direction].fallback,
-              )}
+              {translateOr(VERDICT[verdict].key, VERDICT[verdict].fallback)}
             </p>
             {!isViewOnly && (
               <div className="grid grid-cols-2 gap-x-3">
@@ -290,9 +279,9 @@ export const PredictorQualityAccordion = () => {
         )}
 
         <div className={cn("overflow-hidden", hasVerdict && "rounded-t-xl")}>
-          {/* The bottom strip (pb-3) is where the columns slide up over the
-              header, so their rounded top corners show against it. */}
-          <div className="relative overflow-hidden bg-[#313131] pt-3 pb-3">
+          {/* The bottom strip (pb-7) is where the first section slides up
+              over the header, so its rounded top corners show against it. */}
+          <div className="relative overflow-hidden bg-[#313131] px-3 pt-4 pb-7">
             {/* Same artwork as the score banner in step 3. */}
             <Image
               src="/images/banner-generate.svg"
@@ -302,41 +291,28 @@ export const PredictorQualityAccordion = () => {
               unoptimized
               className="pointer-events-none select-none absolute -top-3 right-0 z-0 h-auto w-[232px]"
             />
-            <div className="relative z-10 flex flex-row items-center gap-x-2 px-3 pb-3">
+            <div className="relative z-10 flex flex-row items-center gap-x-2">
               <span className="flex size-5 shrink-0 items-center justify-center rounded-full border-[1.5px] border-white">
                 <Star className="size-3 text-white" strokeWidth={2.5} />
               </span>
               <p className="font-aptos text-lg font-bold leading-6 text-white">
                 {translateOr(
-                  "lulcParams.quality.compareTitle",
-                  "Compare Data Training Score",
+                  "lulcParams.quality.overviewTitle",
+                  "Training Data Quality Overview",
                 )}
               </p>
             </div>
-            <div className="relative z-10 grid grid-cols-2">
-              <ColumnTab
-                label={translateOr(
-                  "lulcParams.quality.fromStep3",
-                  "Sample Quality from Step 3:",
-                )}
-                level={before?.overall}
-              />
-              <ColumnTab
-                label={translateOr(
-                  "lulcParams.quality.fromStep4",
-                  "Sample Quality from Step 4:",
-                )}
-                level={after?.overall}
-              />
-            </div>
           </div>
 
-          <div className="relative z-10 -mt-3 grid grid-cols-2">
+          {/* Two sheets, one over the other: the score without predictors,
+              then the score with them. */}
+          <div className="relative z-10 -mt-3">
             {before ? (
-              <ScoreColumn result={before} side="left" />
+              <ScoreSection place="top" label={withoutLabel} result={before} />
             ) : (
-              <EmptyColumn
-                side="left"
+              <EmptySection
+                place="top"
+                label={withoutLabel}
                 title={translateOr(
                   "lulcParams.quality.noStep3Title",
                   "No score from step 3",
@@ -349,24 +325,26 @@ export const PredictorQualityAccordion = () => {
             )}
 
             {state === "result" && after && (
-              <ScoreColumn result={after} side="right" />
+              <ScoreSection place="bottom" label={withLabel} result={after} />
             )}
 
             {state === "loading" && (
-              <EmptyColumn
-                side="right"
+              <EmptySection
+                place="bottom"
+                label={withLabel}
                 title={translateOr(
                   "lulcParams.quality.loading",
                   "Checking the score with your predictors…",
                 )}
               >
                 <span className="loader sm"></span>
-              </EmptyColumn>
+              </EmptySection>
             )}
 
             {state === "error" && (
-              <EmptyColumn
-                side="right"
+              <EmptySection
+                place="bottom"
+                label={withLabel}
                 title={translateOr(
                   "lulcParams.quality.failed",
                   "The score check failed.",
@@ -374,22 +352,20 @@ export const PredictorQualityAccordion = () => {
                 text={predictorSeparabilityError}
               >
                 {recheckButton}
-              </EmptyColumn>
+              </EmptySection>
             )}
 
             {(state === "empty" || state === "outdated") && (
-              <EmptyColumn
-                side="right"
+              <EmptySection
+                place="bottom"
+                label={withLabel}
                 title={
                   state === "outdated"
                     ? translateOr(
                         "lulcParams.quality.outdatedTitle",
                         "Predictors changed",
                       )
-                    : translateOr(
-                        "lulcParams.quality.emptyTitle",
-                        "No new score yet",
-                      )
+                    : undefined
                 }
                 text={
                   state === "outdated"
@@ -398,8 +374,8 @@ export const PredictorQualityAccordion = () => {
                         "Your predictors changed since the last check. Check the score again to compare.",
                       )
                     : translateOr(
-                        "lulcParams.quality.emptyText",
-                        "Check your training data quality with the predictors you selected in Step 4, then compare it with your Step 3 score.",
+                        "lulcParams.quality.checkText",
+                        "Check the separability of your training data with selected predictors as additional input. Different predictors selection might result in better separability. Consider changing/adding the training data in Step 3 if the quality remains unsatisfactory.",
                       )
                 }
               >
@@ -413,7 +389,7 @@ export const PredictorQualityAccordion = () => {
                   unoptimized
                   className="pointer-events-none h-20 w-auto select-none"
                 />
-              </EmptyColumn>
+              </EmptySection>
             )}
           </div>
         </div>
@@ -424,8 +400,8 @@ export const PredictorQualityAccordion = () => {
   );
 };
 
-// Score, Mean TD and the classes note of one score, as summary fields. Used
-// by this card once it is ticked and by step 4's last screen.
+// The level and the classes note of one score, as summary fields. Used by
+// this card once it is ticked and by step 4's last screen.
 export const QualityScoreFields = ({
   score,
   action,
@@ -439,16 +415,10 @@ export const QualityScoreFields = ({
 
   return (
     <div className="space-y-2.5">
-      <div className="grid grid-cols-2 gap-x-4">
-        <SummaryField
-          label={translateOr("lulcParams.quality.score", "Score")}
-          value={t(sampleQualityOverallKey(score.overall))}
-        />
-        <SummaryField
-          label={t("dataTraining.sampleQualityMeanTD")}
-          value={score.mean_td.toFixed(2)}
-        />
-      </div>
+      <SummaryField
+        label={translateOr("lulcParams.quality.score", "Score")}
+        value={t(sampleQualityOverallKey(score.overall))}
+      />
       <div className="flex flex-row items-end justify-between gap-x-3">
         <SummaryField
           label={translateOr("lulcParams.quality.summaryNote", "Note")}
@@ -463,50 +433,47 @@ export const QualityScoreFields = ({
   );
 };
 
-// The coloured label above a column, sitting on the dark header: narrower
-// than the column, like a folder tab.
-const ColumnTab = ({
+// Where a section sits in the stack. Each has a rounded top: the upper one
+// slides up over the header, and the lower one over the upper one (whose
+// extra bottom padding it covers), with a white edge where the two meet.
+const SECTION_PLACE = {
+  top: "pb-6",
+  bottom: "-mt-3 border-t-2 border-white pb-3 shadow-[0_-2px_6px_rgba(0,0,0,0.05)]",
+};
+
+type SectionPlace = keyof typeof SECTION_PLACE;
+
+// A section without a score: a short message, and what to do about it.
+const EmptySection = ({
+  place,
   label,
-  level,
-}: {
-  label: string;
-  level?: SampleQualityOverall;
-}) => (
-  <div
-    className={cn(
-      "mx-4 flex items-center justify-center rounded-t-lg border border-b-0 px-2 py-1.5 text-center font-aptos text-[11px] font-bold leading-4",
-      level
-        ? TAB_STYLE[level]
-        : "border-neutrals-400 bg-neutrals-300 text-text-icons-base-second",
-    )}
-  >
-    {label}
-  </div>
-);
-
-// The outer top corner of a column is rounded; the inner one is square,
-// so the two columns read as one sheet.
-const COLUMN_CORNER = { left: "rounded-tl-xl", right: "rounded-tr-xl" };
-
-// A column without a score: a short message, and what to do about it.
-const EmptyColumn = ({
-  side,
   title,
   text,
   children,
 }: {
-  side: "left" | "right";
-  title: string;
+  place: SectionPlace;
+  label: string;
+  title?: string;
   text?: string;
   children?: ReactNode;
 }) => (
-  <div className={cn("bg-neutral-100 p-2", COLUMN_CORNER[side])}>
-    <div className="flex h-full flex-col items-center gap-y-3 rounded-lg bg-white px-3 py-5 text-center">
-      <p className="font-aptos text-sm font-bold leading-5 text-text-icons-base-main">
-        {title}
-      </p>
+  <div
+    className={cn(
+      "relative space-y-2 rounded-t-xl bg-neutral-100 px-3 pt-2.5",
+      SECTION_PLACE[place],
+    )}
+  >
+    <p className="font-aptos text-xs font-bold leading-4 text-text-icons-base-second">
+      {label}
+    </p>
+    <div className="flex flex-col items-center gap-y-3 rounded-lg bg-white px-4 py-5 text-center">
+      {title && (
+        <p className="font-aptos text-sm font-bold leading-5 text-text-icons-base-main">
+          {title}
+        </p>
+      )}
       {text && (
-        <p className="font-aptos text-xs leading-4.5 text-text-icons-base-second">
+        <p className="font-aptos text-[13px] leading-5 text-text-icons-base-second">
           {text}
         </p>
       )}
@@ -515,55 +482,60 @@ const EmptyColumn = ({
   </div>
 );
 
-// The step 3 score card, narrowed to half the panel.
-const ScoreColumn = ({
+// One score, across the panel: its level and class caption, the classes
+// with too few pixels, and the pair counts.
+const ScoreSection = ({
+  place,
+  label,
   result,
-  side,
 }: {
+  place: SectionPlace;
+  label: string;
   result: SampleQualityResult;
-  side: "left" | "right";
 }) => {
   const t = useTranslations("InteractivePanel");
   const style = LEVEL_STYLE[result.overall];
   const lowSampleClasses = result.low_sample_classes ?? [];
 
   return (
-    <div className={cn("space-y-2 p-3", style.card, COLUMN_CORNER[side])}>
-      <div className="flex flex-row items-start justify-between gap-x-2">
-        <p
-          className={cn(
-            "font-noto-sans text-3xl font-bold leading-9 tracking-[-0.32px]",
-            style.text,
-          )}
-        >
-          {t(sampleQualityOverallKey(result.overall))}
+    <div
+      className={cn(
+        "relative space-y-2 rounded-t-xl px-3 pt-2.5",
+        style.card,
+        SECTION_PLACE[place],
+      )}
+    >
+      <div>
+        <p className={cn("font-aptos text-xs font-bold leading-4", style.text)}>
+          {label}
         </p>
-        <div className="text-right">
-          <p className="font-aptos text-[10px] leading-3.5 text-text-icons-base-second">
-            {t("dataTraining.sampleQualityMeanTD")}
-          </p>
+        <div className="flex flex-row flex-wrap items-baseline gap-x-2">
           <p
             className={cn(
-              "font-noto-sans text-base font-bold leading-5",
+              "font-noto-sans text-3xl font-bold leading-9 tracking-[-0.32px]",
               style.text,
             )}
           >
-            {result.mean_td.toFixed(2)}
+            {t(sampleQualityOverallKey(result.overall))}
+          </p>
+          <p
+            className={cn(
+              "font-aptos text-xs font-bold leading-4.5",
+              style.text,
+            )}
+          >
+            {t("dataTraining.sampleQualityClassesCaption", {
+              X: result.classes_good,
+              Y: result.classes_analyzed ?? result.classes_total,
+            })}
           </p>
         </div>
       </div>
 
-      <p className={cn("font-aptos text-xs leading-4.5", style.text)}>
-        {t("dataTraining.sampleQualityClassesCaption", {
-          X: result.classes_good,
-          Y: result.classes_analyzed ?? result.classes_total,
-        })}
-      </p>
-
       {lowSampleClasses.length > 0 && (
-        <div className="space-y-1 rounded-md bg-white px-2.5 py-2 font-aptos text-xs leading-4.5 text-text-icons-base-main">
+        <div className="space-y-1 rounded-md bg-white px-3 py-2 font-aptos text-[13px] leading-5 text-text-icons-base-main">
           <p className="font-bold">{t("dataTraining.sampleQualityLowSamples")}</p>
-          <ul className="list-disc space-y-0.5 pl-4">
+          <ul className="list-disc space-y-0.5 pl-5">
             {lowSampleClasses.map((item) => (
               <li key={`quality-low-${item.class_id}`}>
                 {t("dataTraining.sampleQualityLowSampleItem", {
@@ -576,7 +548,7 @@ const ScoreColumn = ({
         </div>
       )}
 
-      <div className="grid grid-cols-3 gap-x-1.5">
+      <div className="grid grid-cols-3 gap-x-2">
         {(
           [
             ["dataTraining.sampleQualityGoodTile", "good", "text-success-700"],
@@ -584,31 +556,26 @@ const ScoreColumn = ({
             ["dataTraining.sampleQualityPoorTile", "poor", "text-danger-800"],
           ] as const
         ).map(([labelKey, countKey, countStyle]) => {
-          const [name, range] = splitScoreTileLabel(t(labelKey));
+          // The label's name alone ("Good"), without its TD range.
+          const [name] = splitScoreTileLabel(t(labelKey));
 
           return (
-          <div
-            key={countKey}
-            className="flex flex-col gap-y-0.5 rounded-md bg-white/60 px-1 py-1.5 text-center"
-          >
-            <p className="font-aptos text-[11px] leading-4 text-text-icons-base-second">
-              {name}
-              {range !== "" && (
-                <>
-                  <br />
-                  {range}
-                </>
-              )}
-            </p>
-            <p
-              className={cn(
-                "mt-auto font-noto-sans text-lg font-bold leading-6",
-                countStyle,
-              )}
+            <div
+              key={countKey}
+              className="flex flex-row items-center justify-center gap-x-3 rounded-md bg-white/60 px-2 py-1.5"
             >
-              {result.pair_counts[countKey]}
-            </p>
-          </div>
+              <p className="font-aptos text-xs leading-4 text-text-icons-base-second">
+                {name}
+              </p>
+              <p
+                className={cn(
+                  "font-noto-sans text-lg font-bold leading-6",
+                  countStyle,
+                )}
+              >
+                {result.pair_counts[countKey]}
+              </p>
+            </div>
           );
         })}
       </div>

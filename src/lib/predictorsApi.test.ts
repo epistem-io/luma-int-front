@@ -12,13 +12,16 @@ import {
   isRecommendationSelected,
   isSeparabilityStale,
   latestRecommendation,
+  latestScore,
   legendGradient,
   lowSampleCount,
   needsOptimizerRun,
   predictorLabels,
   predictorSecondaryText,
   pruneSelectedPredictors,
+  qualityScores,
   recommendedAvailableIds,
+  scoreVerdict,
   separabilitySets,
   separabilityVerdict,
   shouldAutoApplyRecommendation,
@@ -727,17 +730,36 @@ describe("formatLegendValue", () => {
 });
 
 const silhouette = (
-  overall: number,
-  overrides: Partial<PredictorSeparabilitySilhouette> = {},
-): PredictorSeparabilitySilhouette => ({
-  overall,
-  level: "poor",
-  mean_pairwise: 0.3,
-  min_pairwise: 0.02,
-  worst_pair: "Forest vs Agroforest",
-  negative_sample_ratio: 0.19,
+  score: number,
+  overrides: Partial<PredictorSilhouetteSummary> = {},
+): PredictorSilhouetteSummary => ({
+  metric: "silhouette",
+  score,
+  overall: "poor",
+  pair_counts: { good: 1, weak: 1, poor: 1, total: 3 },
+  classes_good: 1,
+  classes_total: 3,
+  classes_analyzed: 3,
+  classes_dropped: [],
+  low_sample_classes: [],
+  samples_analyzed: 120,
   ...overrides,
 });
+
+// A TD score, as step 3 returns it and as a check returns one per set.
+const tdScore = (
+  mean_td: number,
+  overall: SampleQualityOverall = "good",
+): SampleQualityResult => ({
+  mean_td,
+  overall,
+  pair_counts: { good: 3, weak: 0, poor: 0, total: 3 },
+  classes_good: 3,
+  classes_total: 3,
+  problem_pairs: [],
+});
+
+const stepThreeScore = tdScore(1.92);
 
 const comparison = (
   overrides: Partial<PredictorSeparabilityComparison> = {},
@@ -747,15 +769,15 @@ const comparison = (
       key: "composite",
       bands: ["BLUE", "GREEN", "RED"],
       num_bands: 3,
-      td: null,
+      td: tdScore(1.47, "med"),
       silhouette: silhouette(0.2),
     },
     {
       key: "with_predictors",
       bands: ["BLUE", "GREEN", "RED", "NDVI", "elevation"],
       num_bands: 5,
-      td: null,
-      silhouette: silhouette(0.45, { level: "med" }),
+      td: tdScore(1.67, "med"),
+      silhouette: silhouette(0.45, { overall: "med" }),
     },
   ],
   silhouette_change: 0.25,
@@ -848,6 +870,89 @@ describe("separabilitySets", () => {
       before: null,
       after: null,
     });
+  });
+});
+
+describe("qualityScores", () => {
+  it("shows the step 3 score alone before a check", () => {
+    expect(qualityScores(stepThreeScore, null)).toEqual({
+      before: stepThreeScore,
+      after: null,
+    });
+  });
+
+  it("keeps the step 3 score when a check comes in", () => {
+    const check = { sample_quality: null, comparison: comparison() };
+
+    const { before, after } = qualityScores(stepThreeScore, check);
+
+    expect(before).toBe(stepThreeScore);
+    expect(after).toEqual(tdScore(1.67, "med"));
+  });
+
+  it("fills in the check's bands-only score when step 3 was never run", () => {
+    const check = { sample_quality: null, comparison: comparison() };
+
+    expect(qualityScores(null, check).before).toEqual(tdScore(1.47, "med"));
+  });
+
+  it("falls back to the check's own score with predictors", () => {
+    const withPredictors = tdScore(1.8);
+    const check = {
+      sample_quality: withPredictors,
+      comparison: comparison({ sets: [] }),
+    };
+
+    expect(qualityScores(stepThreeScore, check)).toEqual({
+      before: stepThreeScore,
+      after: withPredictors,
+    });
+  });
+});
+
+describe("scoreVerdict", () => {
+  const before = tdScore(1.47, "med");
+  const after = tdScore(1.67, "med");
+  const check = (silhouette_change: number | null) => ({
+    sample_quality: after,
+    comparison: comparison({ silhouette_change }),
+  });
+
+  it("follows the silhouette change, not the TD the card shows", () => {
+    // TD rose with the predictors; the silhouette score fell.
+    expect(scoreVerdict(check(-0.09), before, after)).toBe("worse");
+    expect(scoreVerdict(check(0.25), before, after)).toBe("better");
+    expect(scoreVerdict(check(0.01), before, after)).toBe("same");
+  });
+
+  it("falls back to the change in Mean TD without a silhouette change", () => {
+    expect(scoreVerdict(check(null), before, after)).toBe("better");
+    expect(scoreVerdict(check(null), after, before)).toBe("worse");
+    expect(scoreVerdict(check(null), before, before)).toBe("same");
+  });
+
+  it("is null while there are not two scores to compare", () => {
+    expect(scoreVerdict(null, before, after)).toBeNull();
+    expect(scoreVerdict(check(0.25), null, after)).toBeNull();
+    expect(scoreVerdict(check(0.25), before, null)).toBeNull();
+  });
+});
+
+describe("latestScore", () => {
+  const check = { sample_quality: null, comparison: comparison() };
+
+  it("is the score with predictors while the check is current", () => {
+    expect(latestScore(stepThreeScore, check, ["NDVI", "ELEVATION"])).toEqual(
+      tdScore(1.67, "med"),
+    );
+  });
+
+  it("is the step 3 score once the ticked predictors changed", () => {
+    expect(latestScore(stepThreeScore, check, ["NDVI"])).toBe(stepThreeScore);
+  });
+
+  it("is null when no score was ever computed", () => {
+    expect(latestScore(null, null, [])).toBeNull();
   });
 });
 
