@@ -775,6 +775,13 @@ const MapGenerationContextContainer = (props: PropsWithChildren) => {
           throw new Error(json?.error?.message || String(res.status));
         }
 
+        // Null when the backend had nothing to compare (no imagery at the
+        // samples, or only one class left with valid pixels). Shown as a
+        // failed check instead of leaving the banner as it was.
+        if (!json.sample_quality) {
+          throw new Error("The analysis returned no result for these samples");
+        }
+
         setSampleQuality(json.sample_quality);
         setSampleQualityComposite(composite);
         setSampleQualityGenerated(true);

@@ -9,10 +9,12 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
+import { lowSampleMark, lowestProblemPairs } from "@/lib/sampleQuality";
 import { cn } from "@/lib/utils";
 import { GlobalContext } from "@/contexts/globalContext";
 import { MapGenerationContext } from "@/contexts/mapGenerationContext";
 import { sampleQualityOverallKey } from "./useSummaryLabels";
+import { useTranslateOr } from "./useTranslateOr";
 
 const OVERALL_STYLE: Record<
   SampleQualityOverall,
@@ -120,12 +122,8 @@ export const SampleQualityResultCard = ({
 
   const overallLabel = t(sampleQualityOverallKey(result.overall));
 
-  const lowestPairs = result.problem_pairs
-    .slice()
-    .sort((a, b) => a.TD_Distance - b.TD_Distance)
-    .slice(0, MAX_PROBLEM_PAIRS_SHOWN);
-
-  const hiddenPairCount = result.problem_pairs.length - lowestPairs.length;
+  const { shown: lowestPairs, hiddenCount: hiddenPairCount } =
+    lowestProblemPairs(result, MAX_PROBLEM_PAIRS_SHOWN);
 
   return (
     <div className={cn("p-3 rounded-[12px] space-y-3", style.card)}>
@@ -190,31 +188,6 @@ export const SampleQualityResultCard = ({
         </div>
       )}
 
-      {(result.low_sample_classes?.length ?? 0) > 0 && (
-        <div className="bg-white rounded-md px-3 py-2 font-aptos text-sm font-regular leading-5 text-text-icons-base-main">
-          <p className="font-bold">
-            {t("dataTraining.sampleQualityLowSamples")}
-          </p>
-          <div className="">
-            {result.low_sample_classes?.map((item) => (
-              <div
-                className="flex flex-row gap-x-2 items-start"
-                key={`sample-quality-low-${item.class_id}`}
-              >
-                <div className="size-1 aspect-square mt-2 rounded-full bg-text-icons-base-main" />
-                <p className="">
-                  {t("dataTraining.sampleQualityLowSampleItem", {
-                    X: item.class_name,
-                    Y: item.pixels,
-                  })}
-                </p>
-              </div>
-            ))}
-          </div>
-          <p className="">{t("dataTraining.sampleQualityLowSamplesCaption")}</p>
-        </div>
-      )}
-
       {lowestPairs.length > 0 && (
         <div className="bg-white rounded-md px-3 py-2 font-aptos text-sm font-regular leading-5 text-text-icons-base-main">
           <p className="font-bold">
@@ -228,8 +201,8 @@ export const SampleQualityResultCard = ({
               <div className="size-1 aspect-square mt-2 rounded-full bg-text-icons-base-main" />
               <p className="">
                 {t("dataTraining.sampleQualityPair", {
-                  X: item.Class1_Name,
-                  Y: item.Class2_Name,
+                  X: `${item.Class1_Name}${lowSampleMark(result, item.Class1_ID)}`,
+                  Y: `${item.Class2_Name}${lowSampleMark(result, item.Class2_ID)}`,
                 })}{" "}
                 <span
                   className={cn(
@@ -254,6 +227,8 @@ export const SampleQualityResultCard = ({
           <p className="">{t("dataTraining.sampleQualityAccuracyWarning")}</p>
         </div>
       )}
+
+      <LowSampleNote result={result} className="text-sm leading-5" />
 
       <div className="grid grid-cols-3 gap-x-3">
         <div className="bg-white/60 rounded-md p-2 text-center space-y-1">
@@ -282,5 +257,32 @@ export const SampleQualityResultCard = ({
         </div>
       </div>
     </div>
+  );
+};
+
+// The footnote behind the asterisks: which classes are short of samples, and
+// what that means for every pair they are in. Nothing when no class is.
+const LowSampleNote = ({
+  result,
+  className,
+}: {
+  result: SampleQualityResult;
+  className?: string;
+}) => {
+  const translateOr = useTranslateOr();
+  const names = (result.low_sample_classes ?? []).map(
+    (item) => item.class_name,
+  );
+
+  if (names.length === 0) return null;
+
+  return (
+    <p className={cn("font-aptos text-text-icons-base-second", className)}>
+      {translateOr(
+        "dataTraining.sampleQualityLowSamplesNote",
+        "* Fewer than 30 samples: {X}. Separability results for every pair with these classes may be unreliable.",
+        { X: names.join(", ") },
+      )}
+    </p>
   );
 };

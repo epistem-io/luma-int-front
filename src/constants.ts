@@ -118,7 +118,7 @@ export const LULC_CLASS_COLOR_PALETTE = [
 // Step 4's automatic choice of predictors (the optimizer), the "Predictor
 // selection quality" card and the tick-per-card flow built around them.
 // While off, step 4 is the plain predictor list and model settings.
-export const FEATURE_PREDICTOR_OPTIMIZER = false;
+export const FEATURE_PREDICTOR_OPTIMIZER = true;
 // "Download PDF Report" in the Your Map dialog.
 export const FEATURE_REPORT_DOWNLOAD = false;
 

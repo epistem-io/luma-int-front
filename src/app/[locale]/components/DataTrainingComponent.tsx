@@ -34,6 +34,7 @@ import {
 import { LUCClassTable } from "./LUCClassTable";
 import { SampleQualityCard } from "./SampleQualityCard";
 import { useStepNavigation } from "./useStepNavigation";
+import { useTranslateOr } from "./useTranslateOr";
 import {
   DATA_TRAINING_FILE_SIZE_LIMIT,
   LUC_UPDATE_URL,
@@ -66,34 +67,29 @@ import Feature from "ol/Feature";
 import { Point } from "ol/geom";
 import Style from "ol/style/Style";
 import Icon from "ol/style/Icon";
-import { Input } from "@/components/ui/input";
 import { downloadTrainingSamplesShapefile } from "@/utils/downloadTrainingSamples";
 
-// Separability analysis tuning bounds/defaults (same as LumaLite Module 4).
-const SEPARABILITY_SCALE_DEFAULT = 30;
-const SEPARABILITY_SCALE_MIN = 10;
-const SEPARABILITY_SCALE_MAX = 1000;
-const SEPARABILITY_MAX_PIXELS_DEFAULT = 5000;
-const SEPARABILITY_MAX_PIXELS_MIN = 1000;
-const SEPARABILITY_MAX_PIXELS_MAX = 10000;
-
-const clampInt = (raw: string, fallback: number, min: number, max: number) => {
-  const parsed = parseInt(raw, 10);
-  if (Number.isNaN(parsed)) return fallback;
-  return Math.min(Math.max(parsed, min), max);
-};
+// The separability analysis compares classes in pairs, so it needs sample
+// points in at least two of them. Points not yet given a class (-1) are not
+// counted.
+const sampledClassCount = (markers: { class_id: number }[]) =>
+  new Set(
+    markers.map((item) => item.class_id).filter((classId) => classId !== -1),
+  ).size;
 
 // Score banner pinned at the panel level: InteractivePanel renders this under
-// the step description, outside the scroll area, so it never scrolls away.
+// the step description, outside the scroll area, so Check Score never
+// scrolls away. The result itself is shown by DataTrainingComponent, at the
+// top of the scroll area, where a tall result cannot crowd out the rest.
 export const DataTrainingScoreBanner = () => {
   const t = useTranslations("InteractivePanel");
+  const translateOr = useTranslateOr();
   const { sessionId } = useContext(GlobalContext);
   const { markerArray } = useContext(MapContext);
   const {
     classArray,
     lucSource,
     quickManualSampling,
-    spatialResolution,
     fetchSampleQuality,
     sampleQuality,
     sampleQualityGenerated,
@@ -104,24 +100,6 @@ export const DataTrainingScoreBanner = () => {
     setIsTrainingDataChanged,
     isUploadingTrainingFile,
   } = useContext(MapGenerationContext);
-
-  // Optional separability-analysis tuning (mirrors LumaLite Module 4):
-  // sampling scale defaults to the session's spatial resolution, the
-  // per-class pixel cap to 5000. Both are plain text inputs so the user can
-  // clear/retype freely; values are parsed + clamped when the analysis runs.
-  const [isScoreParamsOpen, setIsScoreParamsOpen] = useState(false);
-  const [separabilityScale, setSeparabilityScale] = useState(
-    spatialResolution || String(SEPARABILITY_SCALE_DEFAULT),
-  );
-  const [separabilityMaxPixels, setSeparabilityMaxPixels] = useState(
-    String(SEPARABILITY_MAX_PIXELS_DEFAULT),
-  );
-
-  // Clearing the training data resets sampleQualityGenerated (file delete in
-  // DataTrainingComponent); collapse the params form along with it.
-  useEffect(() => {
-    if (!sampleQualityGenerated) setIsScoreParamsOpen(false);
-  }, [sampleQualityGenerated]);
 
   const canSampleManually =
     lucSource !== "default" && (lucSource === "quick" || !quickManualSampling);
@@ -180,20 +158,9 @@ export const DataTrainingScoreBanner = () => {
           throw new Error(String(json?.error?.message || response.status));
         }
         setIsTrainingDataChanged(false);
-        fetchSampleQuality(sessionId, {
-          scale: clampInt(
-            separabilityScale,
-            Number(spatialResolution) || SEPARABILITY_SCALE_DEFAULT,
-            SEPARABILITY_SCALE_MIN,
-            SEPARABILITY_SCALE_MAX,
-          ),
-          maxPixelsPerClass: clampInt(
-            separabilityMaxPixels,
-            SEPARABILITY_MAX_PIXELS_DEFAULT,
-            SEPARABILITY_MAX_PIXELS_MIN,
-            SEPARABILITY_MAX_PIXELS_MAX,
-          ),
-        });
+        // No tuning is sent: the backend samples at the spatial resolution
+        // chosen in step 1 and applies its own cap on pixels per class.
+        fetchSampleQuality(sessionId);
       })
       .catch((e) => {
         showErrorToast({
@@ -214,8 +181,11 @@ export const DataTrainingScoreBanner = () => {
   const hasQualityContent =
     isSampleQualityLoading || sampleQuality !== null || !!sampleQualityError;
 
+  const needsSecondClass =
+    markerArray.length > 0 && sampledClassCount(markerArray) < 2;
+
   const isScoreButtonDisabled =
-    isConfirmSampleDataDisabled || isUploadingTrainingFile;
+    isConfirmSampleDataDisabled || isUploadingTrainingFile || needsSecondClass;
 
   if (!canSampleManually) return null;
 
@@ -274,7 +244,6 @@ export const DataTrainingScoreBanner = () => {
         </div>
         <Button
           variant="ghost"
-          aria-expanded={isScoreParamsOpen}
           className={cn(
             // Same look/hover as the secondary button variant (light pink,
             // slightly brighter on hover) instead of going grey.
@@ -283,16 +252,7 @@ export const DataTrainingScoreBanner = () => {
             "disabled:opacity-100 disabled:bg-neutral-200 disabled:text-neutral-500",
           )}
           disabled={isScoreButtonDisabled}
-          onClick={() => {
-            if (!isScoreParamsOpen) {
-              setIsScoreParamsOpen(true);
-              return;
-            }
-            // Collapse the params again so a later Recheck Score goes
-            // through the same expand → run flow.
-            setIsScoreParamsOpen(false);
-            onConfirmSampleData();
-          }}
+          onClick={onConfirmSampleData}
         >
           {isUpdatingTrainingData || isSampleQualityLoading ? (
             <span className="loader sm"></span>
@@ -301,97 +261,20 @@ export const DataTrainingScoreBanner = () => {
               {sampleQualityGenerated
                 ? t("dataTraining.recheckScore")
                 : t("dataTraining.checkScore")}
-              {!isScoreParamsOpen && <ChevronDown className="size-4" />}
             </>
           )}
         </Button>
       </div>
 
-      {/* Body: the analysis (loading / result / error) once it exists,
-          otherwise the optional parameter form. Opening the form (Recheck)
-          hides the previous result until the new run starts. */}
-      {hasQualityContent && !isScoreParamsOpen && (
-        <div className="bg-white px-4 pt-4 pb-5">
-          <SampleQualityCard />
-        </div>
-      )}
-
-      {isScoreParamsOpen && (
-        <div className="bg-primary-red-pink-light/60 px-4 pt-4 pb-5 space-y-4">
-          <div className="space-y-0.5">
-            <p className="font-aptos text-lg font-bold leading-6 text-text-icons-base-main">
-              {t("dataTraining.separabilityParamsTitle")}
-            </p>
-            <p className="font-aptos text-md font-regular leading-6 text-text-icons-base-second">
-              {t("dataTraining.separabilityParamsDescription")}
-            </p>
-          </div>
-          {/* Each input sits at the bottom of its column, so the two stay
-              level when one label wraps onto a second line. */}
-          <div className="grid grid-cols-2 gap-x-4">
-            <div className="flex flex-col gap-y-1.5">
-              <Label
-                htmlFor="separability-scale"
-                className="m-0 font-aptos text-md font-regular leading-6 text-text-icons-base-main"
-              >
-                {t("dataTraining.separabilityScaleLabel")}
-              </Label>
-              <Input
-                id="separability-scale"
-                type="number"
-                inputMode="numeric"
-                min={SEPARABILITY_SCALE_MIN}
-                max={SEPARABILITY_SCALE_MAX}
-                step={10}
-                value={separabilityScale}
-                onChange={(e) => setSeparabilityScale(e.target.value)}
-                onBlur={() =>
-                  setSeparabilityScale(
-                    String(
-                      clampInt(
-                        separabilityScale,
-                        Number(spatialResolution) || SEPARABILITY_SCALE_DEFAULT,
-                        SEPARABILITY_SCALE_MIN,
-                        SEPARABILITY_SCALE_MAX,
-                      ),
-                    ),
-                  )
-                }
-                className="mt-auto h-11 rounded-[8px] bg-white font-aptos text-md"
-              />
-            </div>
-            <div className="flex flex-col gap-y-1.5">
-              <Label
-                htmlFor="separability-max-pixels"
-                className="m-0 font-aptos text-md font-regular leading-6 text-text-icons-base-main"
-              >
-                {t("dataTraining.separabilityMaxPixelsLabel")}
-              </Label>
-              <Input
-                id="separability-max-pixels"
-                type="number"
-                inputMode="numeric"
-                min={SEPARABILITY_MAX_PIXELS_MIN}
-                max={SEPARABILITY_MAX_PIXELS_MAX}
-                step={500}
-                value={separabilityMaxPixels}
-                onChange={(e) => setSeparabilityMaxPixels(e.target.value)}
-                onBlur={() =>
-                  setSeparabilityMaxPixels(
-                    String(
-                      clampInt(
-                        separabilityMaxPixels,
-                        SEPARABILITY_MAX_PIXELS_DEFAULT,
-                        SEPARABILITY_MAX_PIXELS_MIN,
-                        SEPARABILITY_MAX_PIXELS_MAX,
-                      ),
-                    ),
-                  )
-                }
-                className="mt-auto h-11 rounded-[8px] bg-white font-aptos text-md"
-              />
-            </div>
-          </div>
+      {needsSecondClass && (
+        <div className="flex flex-row items-start gap-x-2 bg-warning-50 px-4 py-3">
+          <AlertCircleIcon className="mt-0.5 size-4 shrink-0 text-warning-700" />
+          <p className="font-aptos text-sm font-regular leading-5 text-warning-700">
+            {translateOr(
+              "dataTraining.sampleScoreNeedsTwoClasses",
+              "The separability analysis cannot run with sample data for only one class. Add samples for at least two classes to check your score.",
+            )}
+          </p>
         </div>
       )}
     </div>
@@ -439,8 +322,11 @@ export const DataTrainingComponent = () => {
     setIsTrainingDataChanged,
     quickManualSampling,
     setSampleQualityGenerated,
+    sampleQuality,
     setSampleQuality,
+    sampleQualityError,
     setSampleQualityError,
+    isSampleQualityLoading,
   } = useContext(MapGenerationContext);
 
   const t = useTranslations("InteractivePanel");
@@ -451,6 +337,20 @@ export const DataTrainingComponent = () => {
   const [summaryAccordionValue, setSummaryAccordionValue] =
     useState("lulc-table");
   const startPointingButtonRef = useRef<HTMLButtonElement | null>(null);
+
+  // The result of Check Score (loading, score or error) opens the scroll
+  // area. A new check brings it back into view, since the button that
+  // starts it is pinned above and the list may be scrolled down.
+  const hasQualityContent =
+    isSampleQualityLoading || sampleQuality !== null || !!sampleQualityError;
+  const scoreResultRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (!isSampleQualityLoading) return;
+    scoreResultRef.current?.scrollIntoView({
+      behavior: "smooth",
+      block: "nearest",
+    });
+  }, [isSampleQualityLoading]);
 
   useEffect(() => {
     if (dataTrainingActiveTab !== "oss") return;
@@ -737,7 +637,15 @@ export const DataTrainingComponent = () => {
         {/* {selectedDefault && <LUCClassTable summary={false} />} */}
         {/* Score banner: rendered by InteractivePanel under the step
             description (DataTrainingScoreBanner), pinned above this
-            scroll area. */}
+            scroll area. Its result is the first thing in the area. */}
+        {canSampleManually && hasQualityContent && (
+          <div
+            ref={scoreResultRef}
+            className="rounded-[12px] border border-neutral-400 bg-white px-4 pt-4 pb-5"
+          >
+            <SampleQualityCard />
+          </div>
+        )}
         {canSampleManually && (
           <div className="rounded-[12px] bg-white p-3 py-5 border border-neutral-400 space-y-6">
             <Tabs

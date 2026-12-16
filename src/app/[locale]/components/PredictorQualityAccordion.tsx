@@ -143,7 +143,7 @@ export const PredictorQualityAccordion = () => {
   const recheckButton = !isViewOnly && (
     <div className="space-y-1.5">
       <Button variant="primary" disabled={blocker !== null} onClick={check}>
-        {translateOr("lulcParams.quality.recheck", "Re-Check Score")}
+        {tInteractive("dataTraining.checkScore")}
       </Button>
       {blocker !== null && (
         <p className="font-aptos text-xs leading-4.5 text-text-icons-base-second">
@@ -306,25 +306,29 @@ export const PredictorQualityAccordion = () => {
               <span className="flex size-5 shrink-0 items-center justify-center rounded-full border-[1.5px] border-white">
                 <Star className="size-3 text-white" strokeWidth={2.5} />
               </span>
+              {/* The header, the two tabs and the empty-state text use new
+                  key names: the earlier ones (compareTitle, fromStep3,
+                  fromStep4, emptyText) still hold the previous wording in
+                  Tolgee for versions already deployed. */}
               <p className="font-aptos text-lg font-bold leading-6 text-white">
                 {translateOr(
-                  "lulcParams.quality.compareTitle",
-                  "Compare Data Training Score",
+                  "lulcParams.quality.overviewTitle",
+                  "Training Data Quality Overview",
                 )}
               </p>
             </div>
             <div className="relative z-10 grid grid-cols-2">
               <ColumnTab
                 label={translateOr(
-                  "lulcParams.quality.fromStep3",
-                  "Sample Quality from Step 3:",
+                  "lulcParams.quality.withoutPredictor",
+                  "Without Predictor",
                 )}
                 level={before?.overall}
               />
               <ColumnTab
                 label={translateOr(
-                  "lulcParams.quality.fromStep4",
-                  "Sample Quality from Step 4:",
+                  "lulcParams.quality.withPredictor",
+                  "With Predictor",
                 )}
                 level={after?.overall}
               />
@@ -386,10 +390,7 @@ export const PredictorQualityAccordion = () => {
                         "lulcParams.quality.outdatedTitle",
                         "Predictors changed",
                       )
-                    : translateOr(
-                        "lulcParams.quality.emptyTitle",
-                        "No new score yet",
-                      )
+                    : undefined
                 }
                 text={
                   state === "outdated"
@@ -398,8 +399,8 @@ export const PredictorQualityAccordion = () => {
                         "Your predictors changed since the last check. Check the score again to compare.",
                       )
                     : translateOr(
-                        "lulcParams.quality.emptyText",
-                        "Check your training data quality with the predictors you selected in Step 4, then compare it with your Step 3 score.",
+                        "lulcParams.quality.checkDescription",
+                        "Check the separability of your training data with selected predictors as additional input. Different predictors selection might result in better separability. Consider changing/adding the training data in Step 3 if the quality remains unsatisfactory.",
                       )
                 }
               >
@@ -496,15 +497,17 @@ const EmptyColumn = ({
   children,
 }: {
   side: "left" | "right";
-  title: string;
+  title?: string;
   text?: string;
   children?: ReactNode;
 }) => (
   <div className={cn("bg-neutral-100 p-2", COLUMN_CORNER[side])}>
     <div className="flex h-full flex-col items-center gap-y-3 rounded-lg bg-white px-3 py-5 text-center">
-      <p className="font-aptos text-sm font-bold leading-5 text-text-icons-base-main">
-        {title}
-      </p>
+      {title && (
+        <p className="font-aptos text-sm font-bold leading-5 text-text-icons-base-main">
+          {title}
+        </p>
+      )}
       {text && (
         <p className="font-aptos text-xs leading-4.5 text-text-icons-base-second">
           {text}

@@ -154,8 +154,9 @@ interface PanelComponent {
 // };
 
 // Navbar (52, NavBar's h-13) + top offset (16) + gap under the progress
-// panel (12) + 12px bottom margin + this panel's own vertical chrome (27).
-const PANEL_RESERVED_HEIGHT = 119;
+// panel (12) + 12px bottom margin + this panel's own vertical chrome (27)
+// + the map's own bottom margin (16, its m-4), which the panel sits inside.
+const PANEL_RESERVED_HEIGHT = 135;
 
 interface Props {
   progressPanelHeight: number;
@@ -597,11 +598,11 @@ export const InteractivePanel = ({ progressPanelHeight }: Props) => {
                 </div>
               )}
               {/* Step-3 score banner: pinned under the description, outside
-                  the scroll area, so Check Training Data Quality is always
-                  in view. A tall result scrolls within this wrapper instead
-                  of crushing the tabs area below. */}
+                  the scroll area, so Check Score is always in view. Only
+                  the short header is pinned; the result is inside the
+                  scroll area (DataTrainingComponent). */}
               {stepKey === PANEL_COMPONENT_KEY.DATA_TRAINING && (
-                <div className="px-4 pb-3 max-h-[45vh] overflow-y-auto">
+                <div className="px-4 pb-3">
                   <DataTrainingScoreBanner />
                 </div>
               )}
