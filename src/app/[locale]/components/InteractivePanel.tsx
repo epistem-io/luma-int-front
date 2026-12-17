@@ -44,6 +44,19 @@ import {
   AreaScopingFooter,
 } from "./AreaScopingComponent";
 import { MapGenerationContext } from "@/contexts/mapGenerationContext";
+import { useWorkflow } from "@/contexts/workflowContext";
+import { MapTag } from "./change/MapTag";
+import { useMapNames } from "./change/useMapNames";
+import { useTranslateOr } from "./useTranslateOr";
+import {
+  ChangeBasicInformationComponent,
+  ChangeBasicInformationFooter,
+} from "./change/ChangeBasicInformation";
+import {
+  ChangeBasicInformationSummaryComponent,
+  ChangeBasicInformationSummaryFooter,
+} from "./change/ChangeBasicInformationSummary";
+import { panelWidthClass } from "@/lib/panelWidth";
 import { PANEL_COMPONENT_KEY } from "@/constants";
 import {
   BasicInformationSummaryComponent,
@@ -81,6 +94,8 @@ interface PanelComponent {
   component: JSX.Element;
   title: string;
   subtitle?: string;
+  // A tag shown at the right of the title, e.g. "Map 1 & 2" (Identify Change).
+  titleTag?: string;
   footer?: JSX.Element;
   onClickBackCallback?: () => void;
 }
@@ -201,11 +216,20 @@ export const InteractivePanel = ({ progressPanelHeight }: Props) => {
     lucView !== "picker" && lucQuickPhase === "editing" && !lucDefaultConfirmed;
 
   const t = useTranslations("InteractivePanel");
+  const workflow = useWorkflow();
 
   // An earlier step opened from Your Map: footer swapped, note shown.
   const { isViewOnly } = useStepNavigation();
 
   const { vectorSource, removeMarkerCursor } = useContext(MapContext);
+
+  // Identify Change: step 2's texts say the classes serve both maps.
+  const translateOr = useTranslateOr();
+  const changeClassesDescription = translateOr(
+    "change.classesDescription",
+    "Choose the land use and land cover classes to map. The same classes are used for Map 1 and Map 2, so each area can be compared.",
+  );
+  const { map1And2: bothMapsName } = useMapNames();
 
   const PANEL_COMPONENT_ARRAY: Record<PANEL_COMPONENT_KEY, PanelComponent> =
     useMemo(() => {
@@ -215,8 +239,19 @@ export const InteractivePanel = ({ progressPanelHeight }: Props) => {
           title: "Error",
         },
         [PANEL_COMPONENT_KEY.BASIC_INFORMATION]: {
-          component: <BasicInformationComponent />,
-          footer: <BasicInformationFooter />,
+          // Identify Change sets up two maps in step 1.
+          component:
+            workflow === "change" ? (
+              <ChangeBasicInformationComponent />
+            ) : (
+              <BasicInformationComponent />
+            ),
+          footer:
+            workflow === "change" ? (
+              <ChangeBasicInformationFooter />
+            ) : (
+              <BasicInformationFooter />
+            ),
           title: t("basicInformation.basicInformationTitle"),
           subtitle: t("basicInformation.basicInformationCaption"),
         },
@@ -238,8 +273,18 @@ export const InteractivePanel = ({ progressPanelHeight }: Props) => {
           },
         },
         [PANEL_COMPONENT_KEY.BASIC_INFORMATION_SUMMARY]: {
-          component: <BasicInformationSummaryComponent />,
-          footer: <BasicInformationSummaryFooter />,
+          component:
+            workflow === "change" ? (
+              <ChangeBasicInformationSummaryComponent />
+            ) : (
+              <BasicInformationSummaryComponent />
+            ),
+          footer:
+            workflow === "change" ? (
+              <ChangeBasicInformationSummaryFooter />
+            ) : (
+              <BasicInformationSummaryFooter />
+            ),
           title: t("basicInformation.basicInformationTitle"),
           subtitle: t("basicInformation.basicInformationCaption"),
         },
@@ -251,7 +296,12 @@ export const InteractivePanel = ({ progressPanelHeight }: Props) => {
             : t("defineLUC.defineLUCTitle"),
           subtitle: isLucFlowView
             ? undefined
-            : t("defineLUC.defineLUCDescription"),
+            : workflow === "change"
+              ? changeClassesDescription
+              : t("defineLUC.defineLUCDescription"),
+          // One class list serves both maps.
+          titleTag:
+            workflow === "change" && !isLucFlowView ? bothMapsName : undefined,
           onClickBackCallback: isLucFlowView
             ? () => {
                 if (lucView === "own" && hasOwnLucInputs) {
@@ -311,7 +361,16 @@ export const InteractivePanel = ({ progressPanelHeight }: Props) => {
           subtitle: t("yourMap.yourMapPanelDescription"),
         },
       };
-    }, [selectedCustom, selectedDefault, isLucFlowView, lucView, hasOwnLucInputs]);
+    }, [
+      selectedCustom,
+      selectedDefault,
+      isLucFlowView,
+      lucView,
+      hasOwnLucInputs,
+      workflow,
+      changeClassesDescription,
+      bothMapsName,
+    ]);
 
   const [isOpen, setIsOpen] = useState(true);
   const [isSubtitleExpanded, setIsSubtitleExpanded] = useState(false);
@@ -435,10 +494,7 @@ export const InteractivePanel = ({ progressPanelHeight }: Props) => {
       <div
         className={cn(
           "bg-background-base-main rounded-2xl pt-4 border-[1.5px] border-[#E7E6E6] space-y-0",
-          // On 1080p-and-smaller screens the panel slims to w-120 for steps
-          // 1-4; step 5 and anything wider than 1920px keep the full w-150.
-          // (Step 5 runs with index 5 — the map-generation flow skips 4.)
-          progressPanelIndex >= 4 ? "w-150" : "w-120 min-[1921px]:w-150",
+          panelWidthClass(workflow, progressPanelIndex),
           !isOpen && "pb-4",
         )}
         style={{
@@ -451,11 +507,29 @@ export const InteractivePanel = ({ progressPanelHeight }: Props) => {
             "flex flex-col items-center justify-center relative px-4",
           )}
         >
-          <div ref={titleRef} className="w-full px-10">
-            <p className="text-primary-pink text-2xl font-roboto font-bold tracking-[-0.24px] text-center">
+          <div
+            ref={titleRef}
+            className={cn(
+              "w-full",
+              // With a tag the title starts at the left, as in the design,
+              // and keeps clear of the tag and the collapse button.
+              interactiveComponent.titleTag ? "pr-36" : "px-10",
+            )}
+          >
+            <p
+              className={cn(
+                "text-primary-pink text-2xl font-roboto font-bold tracking-[-0.24px]",
+                interactiveComponent.titleTag ? "text-left" : "text-center",
+              )}
+            >
               {interactiveComponent.title}
             </p>
           </div>
+          {interactiveComponent.titleTag && (
+            <div className="absolute right-14 top-0 flex h-8 items-center">
+              <MapTag>{interactiveComponent.titleTag}</MapTag>
+            </div>
+          )}
           <div className="absolute right-4 top-0">
             <CollapsibleTrigger asChild>
               <Button

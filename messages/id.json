@@ -971,6 +971,38 @@
       "cloudCoverageDescription": "Tutupan awan  adalah bla bla bla dan ditampilkan dalam persentase lorem ipsum lorem ipsum lorem ipsumlorem ipsum lorem ipsum lorem ipsum",
       "layerAndCompositesSubtitle": "Choose which satellite band combinations to visualise. Use the drag handles to adjust which layers appear on top.",
       "legendLULCsubtitleBefore": "Anda belum menentukan skema klasifikasi."
+    },
+    "pageTabs": {
+      "generateMap": "Buat Peta",
+      "identifyChange": "Identifikasi Perubahan",
+      "collaborativeMapping": "Pemetaan Kolaboratif",
+      "dashboard": "Dasbor",
+      "comingSoon": "Segera hadir"
+    },
+    "changeStages": {
+      "bitemporal": "Pembuatan Peta Bitemporal",
+      "consistency": "Pemeriksaan Konsistensi",
+      "detect": "Deteksi Perubahan",
+      "analyze": "Analisis Perubahan"
+    },
+    "change": {
+      "map1": "Peta 1",
+      "map2": "Peta 2",
+      "map1And2": "Peta 1 & 2",
+      "sameAreaCaption": "menggunakan wilayah yang sama",
+      "resolutionHint": "Klasifikasi Bawaan di langkah 2 hanya tersedia pada 100 m × 100 m. Resolusi 10 m menggunakan Sentinel-2, yang tersedia sejak {year}, sehingga kedua peta memerlukan tahun {year} atau setelahnya.",
+      "timePeriodDescription": "Tetapkan jangka waktu untuk setiap peta. Peta 1 adalah periode yang lebih awal dan Peta 2 adalah periode yang lebih akhir. Luma membandingkan keduanya untuk menunjukkan apa yang berubah.",
+      "setTimePeriodBoth": "Tetapkan jangka waktu untuk kedua peta",
+      "periodOrderError": "Peta 2 harus dimulai setelah Peta 1 berakhir.",
+      "satelliteDescription": "Pilih citra satelit dan batas maksimum area berawan untuk setiap peta. Luma telah mengisi pengaturan yang disarankan untuk setiap tahun, dan Anda dapat mengubahnya bila perlu.",
+      "sameFamilyHint": "Kedua peta harus menggunakan jenis satelit yang sama. Jika Peta 1 menggunakan Landsat, Peta 2 tidak dapat menggunakan Sentinel-2, dan sebaliknya. Hal ini mencegah perbedaan antarsatelit terbaca sebagai perubahan lahan.",
+      "useMap1Settings": "Gunakan pengaturan Peta 1 untuk Peta 2",
+      "setSatelliteBoth": "Tetapkan citra satelit untuk kedua peta",
+      "mosaicFailedForMap": "Komposit untuk {map} tidak dapat dimuat. Ubah periode atau batas area berawannya, lalu pratinjau lagi.",
+      "classesDescription": "Pilih kelas penggunaan dan tutupan lahan yang akan dipetakan. Kelas yang sama digunakan untuk Peta 1 dan Peta 2, sehingga setiap wilayah dapat dibandingkan.",
+      "defaultOnly100Hint": "Klasifikasi Bawaan hanya tersedia jika kedua peta menggunakan resolusi 100 m × 100 m.",
+      "dividerLabel": "Geser untuk membandingkan Peta 1 dan Peta 2",
+      "step3ComingNext": "Sampel untuk dua peta akan segera hadir."
     }
   }
 }

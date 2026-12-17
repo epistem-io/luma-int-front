@@ -60,9 +60,9 @@ const LULC_ARR = [
 export const LegendPanelNew = () => {
   const {
     layerLegendArray,
-    mosaicLayerArray,
+    mosaicLayerArray: mosaicLayerArray1,
     mosaicLayerVisibilityArray,
-    mosaicData,
+    mosaicData: mosaicData1,
     setMosaicLayerVisibilityArray,
     vectorLayer,
     vectorVisible,
@@ -70,10 +70,26 @@ export const LegendPanelNew = () => {
     finalLayer,
     finalLayerVisible,
     setFinalLayerVisible,
-    isPreviewingMosaic,
+    isPreviewingMosaic: isPreviewingMosaic1,
+    isPreviewingMosaic2,
+    mosaicLayerArray2,
+    mosaicData2,
     isLegendVisible,
     setIsLegendVisible,
   } = useContext(MapContext);
+
+  // Identify Change shows the same composite on both of its maps: the list
+  // below is Map 1's (Map 2's when only Map 2 has one), and a switch acts on
+  // the layer of that name on the other map too. Generate Map has no Map 2.
+  const isPreviewingMosaic = isPreviewingMosaic1 || isPreviewingMosaic2;
+  const isListOfMap1 = mosaicLayerArray1.length > 0;
+  const mosaicLayerArray = isListOfMap1 ? mosaicLayerArray1 : mosaicLayerArray2;
+  const mosaicData = isListOfMap1 ? mosaicData1 : mosaicData2;
+  const setTwinOpacity = (name: string, opacity: number) => {
+    if (!isListOfMap1) return;
+    const twinIndex = mosaicData2.findIndex((item) => item.name === name);
+    mosaicLayerArray2[twinIndex]?.setOpacity(opacity);
+  };
 
   const { polygonData, generateMapLULC } = useContext(MapGenerationContext);
 
@@ -413,6 +429,7 @@ export const LegendPanelNew = () => {
                                           onCheckedChange={(checked) => {
                                             if (checked) {
                                               item.setOpacity(1);
+                                              setTwinOpacity(mosaicDat.name, 1);
 
                                               const temp = [
                                                 ...mosaicLayerVisibilityArray,
@@ -425,6 +442,7 @@ export const LegendPanelNew = () => {
                                             }
 
                                             item.setOpacity(0);
+                                            setTwinOpacity(mosaicDat.name, 0);
 
                                             const temp = [
                                               ...mosaicLayerVisibilityArray,

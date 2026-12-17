@@ -7,25 +7,29 @@ import { MapGenerationContext } from "@/contexts/mapGenerationContext";
 import { useContext } from "react";
 import { useTranslations } from "next-intl";
 import { cn } from "@/lib/utils";
+import { panelWidthClass } from "@/lib/panelWidth";
+import { useWorkflow } from "@/contexts/workflowContext";
+import { StageTabs } from "./change/StageTabs";
 
 export const ProgressPanel = () => {
   const { progressPanelIndex } = useContext(MapGenerationContext);
+  const workflow = useWorkflow();
   const t = useTranslations("InteractivePanel");
 
   return (
     <div
       className={cn(
         "bg-content-gray rounded-2xl p-4 border-[1.5px] border-[#605E5E]",
-        // On 1080p-and-smaller screens the panel slims to w-120 for steps
-        // 1-4; step 5 and anything wider than 1920px keep the full w-150.
-        // (Step 5 runs with index 5 — the map-generation flow skips 4.)
-        progressPanelIndex >= 4 ? "w-150" : "w-120 min-[1921px]:w-150",
+        panelWidthClass(workflow, progressPanelIndex),
       )}
       style={{
         boxShadow: "0 0 8px 0 rgba(0, 0, 0, 0.08)",
       }}
     >
       <div className="space-y-7.5">
+        {workflow === "change" ? (
+          <StageTabs />
+        ) : (
         <div
           className="flex flex-row justify-between gap-x-2 p-1.5 rounded-[10px] w-full bg-[#313131]"
           style={{
@@ -66,6 +70,7 @@ export const ProgressPanel = () => {
             />
           </Button>
         </div>
+        )}
         {/* <StepBar stepIndex={progressPanelIndex} /> */}
         <StepBar />
       </div>

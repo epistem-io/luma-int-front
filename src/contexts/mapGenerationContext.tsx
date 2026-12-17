@@ -105,6 +105,15 @@ export interface MapGenerationContextType {
   setSatelliteSource: Dispatch<SetStateAction<string>>;
   maximumCloudCover: number;
   setMaximumCloudCover: Dispatch<SetStateAction<number>>;
+  // Identify Change: Map 2 (the later period). The fields above are Map 1.
+  temporalCoverage2: string;
+  setTemporalCoverage2: Dispatch<SetStateAction<string>>;
+  temporalCoverageUnit2: string;
+  setTemporalCoverageUnit2: Dispatch<SetStateAction<string>>;
+  satelliteSource2: string;
+  setSatelliteSource2: Dispatch<SetStateAction<string>>;
+  maximumCloudCover2: number;
+  setMaximumCloudCover2: Dispatch<SetStateAction<number>>;
   isAreaScopingLoading: boolean;
   setIsAreaScopingLoading: Dispatch<SetStateAction<boolean>>;
   isBasicInformationChangeInput: boolean;
@@ -339,6 +348,14 @@ const DEFAULT_VALUE: MapGenerationContextType = {
   setSatelliteSource: () => {},
   maximumCloudCover: 30,
   setMaximumCloudCover: () => {},
+  temporalCoverage2: "",
+  setTemporalCoverage2: () => {},
+  temporalCoverageUnit2: "",
+  setTemporalCoverageUnit2: () => {},
+  satelliteSource2: "",
+  setSatelliteSource2: () => {},
+  maximumCloudCover2: 30,
+  setMaximumCloudCover2: () => {},
   isBasicInformationChangeInput: false,
   setIsBasicInformationChangeInput: () => {},
   isLULCSummaryChangeInput: false,
@@ -548,6 +565,18 @@ const MapGenerationContextContainer = (props: PropsWithChildren) => {
   );
   const [maximumCloudCover, setMaximumCloudCover] = useState(
     DEFAULT_VALUE.maximumCloudCover,
+  );
+  const [temporalCoverage2, setTemporalCoverage2] = useState(
+    DEFAULT_VALUE.temporalCoverage2,
+  );
+  const [temporalCoverageUnit2, setTemporalCoverageUnit2] = useState(
+    DEFAULT_VALUE.temporalCoverageUnit2,
+  );
+  const [satelliteSource2, setSatelliteSource2] = useState(
+    DEFAULT_VALUE.satelliteSource2,
+  );
+  const [maximumCloudCover2, setMaximumCloudCover2] = useState(
+    DEFAULT_VALUE.maximumCloudCover2,
   );
   const [isBasicInformationChangeInput, setIsBasicInformationChangeInput] =
     useState(DEFAULT_VALUE.isBasicInformationChangeInput);
@@ -1039,6 +1068,10 @@ const MapGenerationContextContainer = (props: PropsWithChildren) => {
     setIsEditingSatelliteComposite(DEFAULT_VALUE.isEditingSatelliteComposite);
     setSatelliteSource(DEFAULT_VALUE.satelliteSource);
     setMaximumCloudCover(DEFAULT_VALUE.maximumCloudCover);
+    setTemporalCoverage2(DEFAULT_VALUE.temporalCoverage2);
+    setTemporalCoverageUnit2(DEFAULT_VALUE.temporalCoverageUnit2);
+    setSatelliteSource2(DEFAULT_VALUE.satelliteSource2);
+    setMaximumCloudCover2(DEFAULT_VALUE.maximumCloudCover2);
     setIsAreaScopingLoading(DEFAULT_VALUE.isAreaScopingLoading);
     setIsBasicInformationChangeInput(
       DEFAULT_VALUE.isBasicInformationChangeInput,
@@ -1176,6 +1209,14 @@ const MapGenerationContextContainer = (props: PropsWithChildren) => {
     setSatelliteSource,
     maximumCloudCover,
     setMaximumCloudCover,
+    temporalCoverage2,
+    setTemporalCoverage2,
+    temporalCoverageUnit2,
+    setTemporalCoverageUnit2,
+    satelliteSource2,
+    setSatelliteSource2,
+    maximumCloudCover2,
+    setMaximumCloudCover2,
     isBasicInformationChangeInput,
     setIsBasicInformationChangeInput,
     isLULCSummaryChangeInput,

@@ -16,7 +16,8 @@ import { TimePeriodAccordion } from "./TimePeriodAccordion";
 import { AreaScopingAccordion } from "./AreaScopingAccordion";
 import { SateliteCompositeAccordion } from "./SateliteCompositeAccordion";
 import { Button } from "@/components/ui/button";
-import { useContext, useEffect, useState } from "react";
+import { type ReactNode, useContext, useEffect, useState } from "react";
+import type { MapIndex } from "@/lib/workflow";
 import { MapGenerationContext } from "@/contexts/mapGenerationContext";
 import {
   BASIC_INFORMATION_ACCORDION_TYPE,
@@ -47,7 +48,20 @@ import { MapContext } from "@/contexts/mapContext";
 import { useTranslations } from "next-intl";
 import { MosaicDownloadDialog } from "./MosaicDownloadDialog";
 
-export const MosaicSummary = () => {
+interface MosaicSummaryProps {
+  /** Identify Change: which of the two maps this card is for. */
+  mapIndex?: MapIndex;
+  /** Replaces the default title. */
+  title?: ReactNode;
+  /** Half-width card: only the scene and its cloud cover are listed. */
+  compact?: boolean;
+}
+
+export const MosaicSummary = ({
+  mapIndex,
+  title,
+  compact = false,
+}: MosaicSummaryProps = {}) => {
   const { temporalCoverage, temporalCoverageUnit, polygonData } =
     useContext(MapGenerationContext);
 
@@ -61,9 +75,13 @@ export const MosaicSummary = () => {
     setIsPreviewingMosaic,
     addMosaicLayer,
     removeMosaicLayer,
-    isMosaicLoading,
-    mosaicStatistic,
+    isMosaicLoading: isMosaicLoading1,
+    mosaicStatistic: mosaicStatistic1,
+    isMosaicLoading2,
+    mosaicStatistic2,
   } = useContext(MapContext);
+  const isMosaicLoading = mapIndex === 2 ? isMosaicLoading2 : isMosaicLoading1;
+  const mosaicStatistic = mapIndex === 2 ? mosaicStatistic2 : mosaicStatistic1;
 
   const t = useTranslations("InteractivePanel");
 
@@ -118,7 +136,11 @@ export const MosaicSummary = () => {
     if (mosaicStatistic?.download_url === "") return "";
 
     const response = await fetch(
-      `${GET_MOSAIC_DOWNLOAD_URL}?${new URLSearchParams({ session_id: sessionId })}`,
+      `${GET_MOSAIC_DOWNLOAD_URL}?${new URLSearchParams({
+        session_id: sessionId,
+        // Identify Change: each map has its own composite.
+        ...(mapIndex ? { map_index: String(mapIndex) } : {}),
+      })}`,
     );
     const json: GetMosaicDownloadUrlRes = await response.json();
     if (!response.ok) {
@@ -182,10 +204,12 @@ export const MosaicSummary = () => {
   return (
     <div className="space-y-4">
       <div className="space-y-2">
-        <div className="flex flex-row items-center justify-between gap-x-3">
-          <p className="font-noto-sans text-xl font-semibold leading-7 tracking-[-0.2px] text-text-icons-base-main">
-            {t("basicInformation.compositeSummaryTitle")}
-          </p>
+        <div className="flex flex-row flex-wrap items-center justify-between gap-x-3 gap-y-1">
+          {title ?? (
+            <p className="font-noto-sans text-xl font-semibold leading-7 tracking-[-0.2px] text-text-icons-base-main">
+              {t("basicInformation.compositeSummaryTitle")}
+            </p>
+          )}
           <SummaryDownloadButton
             label={t("basicInformation.downloadMosaicMap")}
             disabled={isDownloadMosaicDisabled}
@@ -197,15 +221,19 @@ export const MosaicSummary = () => {
           <Table>
             <TableHeader className="bg-primary-red-pink-light">
               <TableRow className="border-0 hover:bg-transparent">
-                <TableHead className={`${headCls} w-10`}>
-                  {t("basicInformation.numberColumn")}
-                </TableHead>
+                {!compact && (
+                  <TableHead className={`${headCls} w-10`}>
+                    {t("basicInformation.numberColumn")}
+                  </TableHead>
+                )}
                 <TableHead className={headCls}>
                   {t("basicInformation.sceneIDcolumn")}
                 </TableHead>
-                <TableHead className={headCls}>
-                  {t("basicInformation.tanggalPerekamanColumn")}
-                </TableHead>
+                {!compact && (
+                  <TableHead className={headCls}>
+                    {t("basicInformation.tanggalPerekamanColumn")}
+                  </TableHead>
+                )}
                 <TableHead className={headCls}>
                   {t("basicInformation.tutupanAwanColumn")}
                 </TableHead>
@@ -217,11 +245,15 @@ export const MosaicSummary = () => {
                   key={`mosaic row ${index}`}
                   className="border-0 bg-white even:bg-text-icons-base-fourth"
                 >
-                  <TableCell className={cellCls}>{index + 1}</TableCell>
+                  {!compact && (
+                    <TableCell className={cellCls}>{index + 1}</TableCell>
+                  )}
                   <TableCell className={cellCls}>{item.scene_id}</TableCell>
-                  <TableCell className={cellCls}>
-                    {item.tanggal_perekaman}
-                  </TableCell>
+                  {!compact && (
+                    <TableCell className={cellCls}>
+                      {item.tanggal_perekaman}
+                    </TableCell>
+                  )}
                   <TableCell className={cellCls}>{item.tutupan_awan}</TableCell>
                 </TableRow>
               ))}

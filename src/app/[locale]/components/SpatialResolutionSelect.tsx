@@ -4,6 +4,9 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { useTranslations } from "next-intl";
 import { HintBox, hintBold } from "./SummaryField";
 import { useContext } from "react";
+import { useWorkflow } from "@/contexts/workflowContext";
+import { sentinel2StartYear } from "@/lib/changeRules";
+import { useTranslateOr } from "./useTranslateOr";
 
 const SPATIAL_RESOLUTION_OPTIONS = [
   {
@@ -27,6 +30,8 @@ export const SpatialResolutionSelect = () => {
   const t = useTranslations("InteractivePanel");
   const { spatialResolution, setSpatialResolution } =
     useContext(MapGenerationContext);
+  const workflow = useWorkflow();
+  const translateOr = useTranslateOr();
   const isDisabled = false;
   return (
     <div className="p-0 rounded-xl space-y-2 bg-white">
@@ -66,12 +71,19 @@ export const SpatialResolutionSelect = () => {
       {/* Which step 2 classification each resolution allows (the default
           scheme is only offered at 100 m, see DefineLUCComponent). */}
       <HintBox>
-        {t.rich("areaScoping.resolutionClassificationHint", {
-          b: hintBold,
-          defaultName: t("defineLUC.useDefaultScheme"),
-          ownName: t("defineLUC.classifyOwnTemplate"),
-          resolution: t("areaScoping.100x100m2"),
-        })}
+        {workflow === "change"
+          ? // Two maps share the resolution, so 10 m limits both periods.
+            translateOr(
+              "change.resolutionHint",
+              "Default Classification in Step 2 is only available at 100 m × 100 m. 10 m uses Sentinel-2, which starts in {year}, so both maps then need a year from {year} onward.",
+              { year: sentinel2StartYear() },
+            )
+          : t.rich("areaScoping.resolutionClassificationHint", {
+              b: hintBold,
+              defaultName: t("defineLUC.useDefaultScheme"),
+              ownName: t("defineLUC.classifyOwnTemplate"),
+              resolution: t("areaScoping.100x100m2"),
+            })}
       </HintBox>
     </div>
   );

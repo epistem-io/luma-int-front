@@ -134,3 +134,32 @@ export const goToCompositeEditFlow = ({
 
   // mapContext.resetMosaicLayer();
 };
+
+// Identify Change keeps a period and a satellite per map; its edit flows
+// clear Map 2's along with Map 1's. They also take both composites off the
+// map: after a resume the composites are back while step 1's form is open,
+// and they must not stay under settings they were not made from.
+export const resetChangeAreaScopingData = (
+  params: InteractivePanelFlowHelperParams,
+) => {
+  resetAreaScopingData(params);
+  params.mapContext.resetMosaicLayer();
+};
+
+export const resetChangeTimePeriodData = (
+  params: InteractivePanelFlowHelperParams,
+) => {
+  params.mapGenerationContext.setTemporalCoverage2("");
+  params.mapGenerationContext.setTemporalCoverageUnit2("");
+  resetTimePeriodData(params);
+  params.mapContext.resetMosaicLayer();
+};
+
+export const goToChangeCompositeEditFlow = (
+  params: InteractivePanelFlowHelperParams,
+) => {
+  params.mapGenerationContext.setSatelliteSource2("");
+  params.mapGenerationContext.setMaximumCloudCover2(30);
+  goToCompositeEditFlow(params);
+  params.mapContext.resetMosaicLayer();
+};

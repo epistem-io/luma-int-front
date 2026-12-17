@@ -33,6 +33,14 @@ import { EventsKey } from "ol/events";
 import { unByKey } from "ol/Observable";
 import { set } from "zod";
 import { Marker } from "@/types/marker";
+import { useWorkflow } from "@/contexts/workflowContext";
+import {
+  buildMosaicQuery,
+  type MosaicParams,
+  mosaicLayerClassName,
+} from "@/lib/mosaicQuery";
+import type { MapIndex } from "@/lib/workflow";
+import { attachSwipeClip } from "@/lib/mapSwipe";
 
 // interface LayerItem {
 //   citation: string;
@@ -120,17 +128,25 @@ export interface MapContextType {
   setIsPreviewingMosaic: Dispatch<SetStateAction<boolean>>;
   isMosaicLoading: boolean;
   setIsMosaicLoading: Dispatch<SetStateAction<boolean>>;
-  addMosaicLayer: (mos: { name: string; url: string }[]) => void;
+  addMosaicLayer: (
+    mos: { name: string; url: string }[],
+    mapIndex?: MapIndex,
+  ) => void;
   removeMosaicLayer: () => void;
   resetMosaicLayer: () => void;
-  getMosaicMap: (params: {
-    sessionId: string;
-    startDate: string;
-    endDate: string;
-    landsatVersion: string;
-    cloudCover: number;
-    spatialResolution: string;
-  }) => void;
+  // Generate Map calls this without mapIndex. Identify Change passes 1 or 2;
+  // Map 2 then fills the *2 state below instead of the fields above.
+  getMosaicMap: (params: MosaicParams) => Promise<void>;
+  mosaicData2: { name: string; url: string }[];
+  mosaicLayerArray2: TileLayer[];
+  mosaicStatistic2: MosaicStatistics | null;
+  isMosaicLoading2: boolean;
+  isPreviewingMosaic2: boolean;
+  /** Maps whose last composite request failed (Identify Change only). */
+  mosaicFailedMaps: MapIndex[];
+  /** Divider position as a share (0-1) of the map width; null = not placed. */
+  swipeRatio: number | null;
+  setSwipeRatio: (ratio: number) => void;
   mosaicLayerArray: TileLayer[];
   setMosaicLayerArray: Dispatch<SetStateAction<TileLayer[]>>;
   finalLayer: TileLayer | null;
@@ -192,8 +208,16 @@ const DEFAULT_VALUE: MapContextType = {
   setIsMosaicLoading: () => {},
   addMosaicLayer: () => {},
   removeMosaicLayer: () => {},
-  getMosaicMap: () => {},
+  getMosaicMap: async () => {},
   resetMosaicLayer: () => {},
+  mosaicData2: [],
+  mosaicLayerArray2: [],
+  mosaicStatistic2: null,
+  isMosaicLoading2: false,
+  isPreviewingMosaic2: false,
+  mosaicFailedMaps: [],
+  swipeRatio: null,
+  setSwipeRatio: () => {},
   mosaicLayerArray: [],
   setMosaicLayerArray: () => {},
   finalLayer: null,
@@ -230,6 +254,7 @@ const MapContext = createContext(DEFAULT_VALUE);
 
 const MapContextContainer = (props: PropsWithChildren) => {
   const t = useTranslations("InteractivePanel");
+  const workflow = useWorkflow();
   const [mapInstance, setMapInstance] = useState<Map | null>(null);
   const [polygon, setPolygon] = useState<MultiPolygon | Polygon | null>(null);
   const [vectorSource, setVectorSource] = useState<VectorSource | null>(null);
@@ -261,6 +286,27 @@ const MapContextContainer = (props: PropsWithChildren) => {
   const [mosaicLayerArray, setMosaicLayerArray] = useState<TileLayer[]>(
     DEFAULT_VALUE.mosaicLayerArray,
   );
+
+  // Identify Change: Map 2's composite, kept beside Map 1's (the state above).
+  const [mosaicData2, setMosaicData2] = useState<
+    { name: string; url: string }[]
+  >([]);
+  const [mosaicLayerArray2, setMosaicLayerArray2] = useState<TileLayer[]>([]);
+  const [mosaicStatistic2, setMosaicStatistic2] =
+    useState<MosaicStatistics | null>(null);
+  const [isMosaicLoading2, setIsMosaicLoading2] = useState(false);
+  const [isPreviewingMosaic2, setIsPreviewingMosaic2] = useState(false);
+  const [mosaicFailedMaps, setMosaicFailedMaps] = useState<MapIndex[]>([]);
+
+  // Divider between the two maps. The ref is what the layers read while
+  // rendering, so dragging never waits for a React render.
+  const [swipeRatio, setSwipeRatioState] = useState<number | null>(null);
+  const swipeRatioRef = useRef(0.5);
+  const setSwipeRatio = (ratio: number) => {
+    swipeRatioRef.current = ratio;
+    setSwipeRatioState(ratio);
+    mapInstance?.render();
+  };
 
   const [mosaicLayerVisibilityArray, setMosaicLayerVisibilityArray] = useState<
     boolean[]
@@ -310,45 +356,26 @@ const MapContextContainer = (props: PropsWithChildren) => {
   const pointerListenerRef = useRef(mapPointerListener);
   const cursorVectorRef = useRef(cursorVectorLayer);
 
-  const getMosaicMap = async ({
-    sessionId,
-    startDate,
-    endDate,
-    landsatVersion,
-    cloudCover,
-    spatialResolution,
-  }: {
-    sessionId: string;
-    startDate: string;
-    endDate: string;
-    landsatVersion: string;
-    cloudCover: number;
-    spatialResolution: string;
-  }) => {
-    setIsMosaicLoading(true);
+  // The legend's composite choice, readable from request callbacks that were
+  // created before it changed.
+  const mosaicVisibilityRef = useRef(mosaicLayerVisibilityArray);
+  mosaicVisibilityRef.current = mosaicLayerVisibilityArray;
 
-    if (
-      !sessionId ||
-      !startDate ||
-      !endDate ||
-      !landsatVersion ||
-      Number.isNaN(cloudCover) ||
-      Number.isNaN(spatialResolution)
-    ) {
-      setIsMosaicLoading(false);
+  const getMosaicMap = async (params: MosaicParams) => {
+    const { mapIndex } = params;
+    const setLoading = mapIndex === 2 ? setIsMosaicLoading2 : setIsMosaicLoading;
+    setLoading(true);
+    if (mapIndex) {
+      setMosaicFailedMaps((prev) => prev.filter((m) => m !== mapIndex));
+    }
+
+    const body = buildMosaicQuery(params);
+    if (!body) {
+      setLoading(false);
       return;
     }
 
-    const body = {
-      session_id: sessionId,
-      start_date: startDate,
-      end_date: endDate,
-      landsat_version: landsatVersion,
-      cloud_cover: String(cloudCover),
-      spatial_resolution: String(spatialResolution),
-    };
-
-    fetch(`${GET_MOSAIC_URL}?${new URLSearchParams(body)}`, {
+    return fetch(`${GET_MOSAIC_URL}?${new URLSearchParams(body)}`, {
       method: "GET",
     })
       .then(async (response) => {
@@ -367,9 +394,21 @@ const MapContextContainer = (props: PropsWithChildren) => {
         const tempLayers = json.results.layers.filter((item) => {
           return INCLUDED_MOSAIC.includes(item.name);
         });
+        // Two maps share one composite choice by position, so both lists
+        // must be in the same order.
+        if (mapIndex) {
+          tempLayers.sort(
+            (x, y) =>
+              INCLUDED_MOSAIC.indexOf(x.name) - INCLUDED_MOSAIC.indexOf(y.name),
+          );
+        }
 
-        addMosaicLayer(tempLayers);
-        setMosaicData(tempLayers);
+        addMosaicLayer(tempLayers, mapIndex);
+        if (mapIndex === 2) {
+          setMosaicData2(tempLayers);
+        } else {
+          setMosaicData(tempLayers);
+        }
         // addMosaicLayer(json.results.layers);
         // setMosaicData(json.results.layers);
 
@@ -386,26 +425,53 @@ const MapContextContainer = (props: PropsWithChildren) => {
           });
         }
 
-        setMosaicStatistic(temp);
+        if (mapIndex === 2) {
+          setMosaicStatistic2(temp);
+        } else {
+          setMosaicStatistic(temp);
+        }
 
         setIsLegendVisible(["legend-accordion"]);
       })
       .catch((e) => {
+        if (mapIndex) {
+          setMosaicFailedMaps((prev) => [
+            ...prev.filter((m) => m !== mapIndex),
+            mapIndex,
+          ]);
+        }
         showErrorToast({
           title: t("common.errors.mosaicFailed"),
           error: e,
         });
       })
       .finally(() => {
-        setIsMosaicLoading(false);
+        setLoading(false);
       });
   };
 
-  const addMosaicLayer = (mos: { name: string; url: string }[]) => {
+  const addMosaicLayer = (
+    mos: { name: string; url: string }[],
+    mapIndex?: MapIndex,
+  ) => {
     // const arr: { name: string; url: string }[] = mosaicData;
     const arr: { name: string; url: string }[] = mos;
 
     if (arr.length === 0) return;
+
+    const className = mosaicLayerClassName(mapIndex);
+
+    // Identify Change can request one map again (after a failure); its old
+    // layers go first so they never pile up.
+    if (mapIndex) {
+      mapInstance?.getAllLayers().forEach((layer) => {
+        if (layer.getClassName() === className) mapInstance.removeLayer(layer);
+      });
+    }
+
+    // Both maps show the same composite: a map that arrives second takes over
+    // what the first one (or the user, in the legend) already shows.
+    const shared = mapIndex ? mosaicVisibilityRef.current : [];
 
     const temp: TileLayer[] = [];
     const tempVisArr: boolean[] = [];
@@ -418,28 +484,51 @@ const MapContextContainer = (props: PropsWithChildren) => {
       console.log("add mosaic", item);
       if (!INCLUDED_MOSAIC.includes(item.name)) return;
 
+      const isVisible =
+        shared.length > 0
+          ? shared[temp.length] === true
+          : item.name === DEFAULT_ON_MOSAIC;
+
       const xyzLayer = new TileLayer({
         source: new XYZ({
           url: item.url,
 
           // Optional: Add attributions if required by the tile service provider
         }),
-        className: `mosaic`,
+        className,
         zIndex: 10,
-        opacity: item.name === DEFAULT_ON_MOSAIC ? 1 : 0,
+        opacity: isVisible ? 1 : 0,
       });
+
+      // Identify Change: Map 1 is shown left of the divider, Map 2 right of
+      // it. The divider's position is read on every frame.
+      if (workflow === "change" && mapIndex) {
+        attachSwipeClip(
+          xyzLayer,
+          mapIndex === 2 ? "right" : "left",
+          () => swipeRatioRef.current,
+        );
+      }
 
       // console.log("xlayer", xyzLayer);
       temp.push(xyzLayer);
-      tempVisArr.push(item.name === DEFAULT_ON_MOSAIC);
+      tempVisArr.push(isVisible);
 
       mapInstance?.addLayer(xyzLayer);
     });
 
     vectorLayer?.setStyle(stylesTransparentFill(3));
-    setIsPreviewingMosaic(true);
-    setMosaicLayerArray(temp);
-    setMosaicLayerVisibilityArray(tempVisArr);
+    if (mapIndex === 2) {
+      setIsPreviewingMosaic2(true);
+      setMosaicLayerArray2(temp);
+    } else {
+      setIsPreviewingMosaic(true);
+      setMosaicLayerArray(temp);
+    }
+    if (shared.length === 0) {
+      mosaicVisibilityRef.current = tempVisArr;
+      setMosaicLayerVisibilityArray(tempVisArr);
+    }
     // setMosaicLayerVisibilityArray(temp.map(() => false));
 
     return;
@@ -454,9 +543,12 @@ const MapContextContainer = (props: PropsWithChildren) => {
     });
 
     setMosaicLayerArray([]);
+    setMosaicLayerArray2([]);
+    mosaicVisibilityRef.current = [];
     setMosaicLayerVisibilityArray([]);
     // vectorLayer?.setStyle(styles(3));
     setIsPreviewingMosaic(false);
+    setIsPreviewingMosaic2(false);
   };
 
   const resetMosaicLayer = () => {
@@ -465,6 +557,9 @@ const MapContextContainer = (props: PropsWithChildren) => {
     setMosaicLayerVisibilityArray([]);
     setMosaicData([]);
     setMosaicStatistic(null);
+    setMosaicData2([]);
+    setMosaicStatistic2(null);
+    setMosaicFailedMaps([]);
   };
 
   const resetMapState = () => {
@@ -1033,6 +1128,14 @@ const MapContextContainer = (props: PropsWithChildren) => {
     addMosaicLayer,
     removeMosaicLayer,
     getMosaicMap,
+    mosaicData2,
+    mosaicLayerArray2,
+    mosaicStatistic2,
+    isMosaicLoading2,
+    isPreviewingMosaic2,
+    mosaicFailedMaps,
+    swipeRatio,
+    setSwipeRatio,
     markerCursor,
     removeMarkerCursor,
     markerVectorSource,

@@ -33,7 +33,10 @@ import { Controller, useForm } from "react-hook-form";
 
 import * as z from "zod";
 import { SpatialResolutionSelect } from "./SpatialResolutionSelect";
-import { resetAreaScopingData } from "@/lib/interactivePanelFlowHelper";
+import {
+  resetAreaScopingData,
+  resetChangeAreaScopingData,
+} from "@/lib/interactivePanelFlowHelper";
 import { MapContext } from "@/contexts/mapContext";
 import {
   SectionTitle,
@@ -42,6 +45,10 @@ import {
   SummaryField,
 } from "./SummaryField";
 import { useBasicInformationLabels } from "./useSummaryLabels";
+import { useWorkflow } from "@/contexts/workflowContext";
+import { MapTag } from "./change/MapTag";
+import { useMapNames } from "./change/useMapNames";
+import { useTranslateOr } from "./useTranslateOr";
 
 export const AreaScopingAccordion = () => {
   const mapContext = useContext(MapContext);
@@ -60,6 +67,9 @@ export const AreaScopingAccordion = () => {
   const t = useTranslations("InteractivePanel");
   const { inputMethodLabel, locationLabel, spatialResolutionLabel } =
     useBasicInformationLabels();
+  const workflow = useWorkflow();
+  const translateOr = useTranslateOr();
+  const mapNames = useMapNames();
 
   const isDone =
     !!polygonData && areaScopingPolygonArea <= AREA_SCOPING_POLYGON_AREA_LIMIT;
@@ -85,6 +95,16 @@ export const AreaScopingAccordion = () => {
       <AccordionContent className="mt-5 space-y-6 px-3 pb-0">
         {!polygonData && (
           <>
+            {/* Identify Change: the two maps are of one and the same area. */}
+            {workflow === "change" && (
+              <div className="flex flex-row flex-wrap items-center gap-x-1.5 gap-y-1">
+                <MapTag>{mapNames.map1}</MapTag>
+                <MapTag>{mapNames.map2}</MapTag>
+                <span className="font-aptos text-sm font-semibold leading-5 text-text-icons-base-main">
+                  {translateOr("change.sameAreaCaption", "use the same area")}
+                </span>
+              </div>
+            )}
             <div className="grid grid-cols-2 gap-x-3">
               <div
                 className="p-4 rounded-xl space-y-2 border border-primary-red-pink-normal hover:brightness-95 hover:cursor-pointer transition-all duration-200 bg-white"
@@ -196,7 +216,10 @@ export const AreaScopingAccordion = () => {
               <SummaryChangeLink
                 label={t("common.changeInput")}
                 onClick={() =>
-                  resetAreaScopingData({ mapContext, mapGenerationContext })
+                  // Identify Change also takes its two composites off the map.
+                  (workflow === "change"
+                    ? resetChangeAreaScopingData
+                    : resetAreaScopingData)({ mapContext, mapGenerationContext })
                 }
               />
             )}

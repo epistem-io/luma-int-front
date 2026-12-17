@@ -3,11 +3,13 @@
 import { Button } from "@/components/ui/button";
 import Image from "next/image";
 import { ConfirmDialog } from "./ConfirmDialog";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { useTranslations } from "next-intl";
 import { SummaryField, SummaryHeading } from "./SummaryField";
 
 interface Props {
+  /** Replaces the default "Area of Interest" heading. */
+  heading?: ReactNode;
   areaSizeString: string;
   spatialResolutionString?: string;
   inputMethodString?: string;
@@ -18,6 +20,7 @@ interface Props {
 }
 
 export const AreaScopingSummary = ({
+  heading,
   areaSizeString,
   spatialResolutionString,
   inputMethodString,
@@ -43,7 +46,9 @@ export const AreaScopingSummary = ({
       {!accordion && (
         <>
           <div className="space-y-3 relative">
-            <SummaryHeading>{t("basicInformation.areaOfInterest")}</SummaryHeading>
+            <SummaryHeading>
+              {heading ?? t("basicInformation.areaOfInterest")}
+            </SummaryHeading>
             <div className="grid grid-cols-2 gap-x-4 gap-y-2.5">
               {inputMethodString && (
                 <SummaryField

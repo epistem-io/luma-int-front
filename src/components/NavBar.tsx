@@ -27,7 +27,11 @@ import {
   listProjects,
   type ProjectSummary,
 } from "@/lib/projectsApi";
+import { useTranslateOr } from "@/app/[locale]/components/useTranslateOr";
+import { useWorkflow } from "@/contexts/workflowContext";
+import { hasUnnamedWork } from "@/lib/unnamedWork";
 import LanguageToggle from "./LanguageToggle";
+import { PageTabs } from "./PageTabs";
 import { RenameProjectDialog } from "./RenameProjectDialog";
 import { SaveProjectDialog } from "./SaveProjectDialog";
 import { ShareProjectDialog } from "./ShareProjectDialog";
@@ -109,6 +113,8 @@ export function NavBar({ className }: NavBarProps) {
   const { setIsLoginModalOpen } = useContext(GlobalContext);
   const tSave = useTranslations("SaveProgress");
   const tProjects = useTranslations("Projects");
+  const translateOr = useTranslateOr();
+  const workflow = useWorkflow();
   const locale = useLocale();
   const {
     saveProgress,
@@ -172,10 +178,18 @@ export function NavBar({ className }: NavBarProps) {
       showErrorToast({ title: tProjects("openFailedToast"), description: null });
   };
 
-  const onOpenProject = (id: string) => {
+  const onOpenProject = async (id: string) => {
     if (id === activeProject?.id) return;
-    // canNameProject means the current work is unnamed and would be replaced.
-    if (canNameProject) {
+    // A project of the other page opens there and leaves this page's work
+    // alone. What it replaces is whatever that page autosaved.
+    const target = projects.find((project) => project.id === id)?.workflow;
+    const opensOnOtherPage = target !== undefined && target !== workflow;
+    // Unnamed work exists nowhere else, so the user confirms first.
+    // (canNameProject: this page's work is unnamed.)
+    const replacesUnnamedWork = opensOnOtherPage
+      ? await hasUnnamedWork(target, user)
+      : canNameProject;
+    if (replacesUnnamedWork) {
       setPendingOpenId(id);
       return;
     }
@@ -217,7 +231,10 @@ export function NavBar({ className }: NavBarProps) {
       {/* Fixed 52px bar: page.tsx and InteractivePanel's
           PANEL_RESERVED_HEIGHT subtract this height. */}
       <div className="w-full h-13 px-5">
-        <div className="flex h-full items-center justify-between">
+        {/* Three columns: the page tabs stay centred in the bar while the
+            side columns have room, and are pushed aside (never overlapped)
+            when the right side grows. */}
+        <div className="grid h-full grid-cols-[1fr_auto_1fr] items-center gap-x-4">
           {/* Logo and Title */}
           {/* External landing page: plain <a> (next-intl's Link would
               locale-prefix it), NEXT_PUBLIC_ so the client bundle sees it. */}
@@ -228,6 +245,7 @@ export function NavBar({ className }: NavBarProps) {
             }
             target="_blank"
             rel="noopener noreferrer"
+            className="justify-self-start"
           >
             <div className="flex items-center gap-x-2">
               <Image
@@ -249,7 +267,9 @@ export function NavBar({ className }: NavBarProps) {
             </div>
           </a>
 
-          <div className="flex items-center gap-x-3">
+          <PageTabs />
+
+          <div className="flex items-center gap-x-3 justify-self-end">
             {/* <nav className="flex items-center space-x-8">
               <DropdownMenu>
                 <DropdownMenuTrigger className="flex items-center space-x-1 font-lato text-md font-regular text-neutral-700-baru transition-colors hover:text-foreground hover:cursor-pointer">
@@ -390,11 +410,25 @@ export function NavBar({ className }: NavBarProps) {
                               "flex items-center justify-between gap-x-3 rounded-xl px-5 py-3.5 hover:cursor-pointer focus:bg-[#F3F3F3]",
                               isActive && "bg-[#F9E9EE] focus:bg-[#F9E9EE]",
                             )}
-                            onClick={() => onOpenProject(project.id)}
+                            onClick={() => void onOpenProject(project.id)}
                           >
                             <div className="min-w-0 flex-1">
                               <p className="truncate text-xl font-medium leading-7 text-[#1F1F1F]">
                                 {project.name}
+                                {/* Which page the project opens on. */}
+                                {project.workflow && (
+                                  <span className="ml-2 text-sm font-normal text-[#8A8A8A]">
+                                    {project.workflow === "change"
+                                      ? translateOr(
+                                          "pageTabs.identifyChange",
+                                          "Identify Change",
+                                        )
+                                      : translateOr(
+                                          "pageTabs.generateMap",
+                                          "Generate Map",
+                                        )}
+                                  </span>
+                                )}
                                 {project.shared_from && (
                                   <span className="ml-2 text-sm font-normal text-[#8A8A8A]">
                                     ({tProjects("sharedBadge")})

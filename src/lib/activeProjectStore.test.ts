@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import {
   ACTIVE_PROJECT_STORAGE_KEY,
+  activeProjectStorageKey,
   activeProjectStore,
+  createActiveProjectStore,
 } from "./activeProjectStore";
 
 const project = { id: "p1", name: "Jambi 2024", sessionId: "s1" };
@@ -41,5 +43,23 @@ describe("activeProjectStore", () => {
     activeProjectStore.save(project);
     activeProjectStore.clear();
     expect(activeProjectStore.loadFor("s1")).toBeNull();
+  });
+
+  it("keeps Generate Map on the existing key", () => {
+    expect(activeProjectStorageKey("generate")).toBe("luma.activeProject.v1");
+    expect(ACTIVE_PROJECT_STORAGE_KEY).toBe("luma.activeProject.v1");
+    expect(activeProjectStorageKey("change")).toBe(
+      "luma.activeProject.change.v1",
+    );
+  });
+
+  it("keeps a change project out of the Generate Map slot", () => {
+    createActiveProjectStore("change").save({
+      id: "p",
+      name: "n",
+      sessionId: "s",
+    });
+    expect(createActiveProjectStore("generate").loadFor("s")).toBeNull();
+    expect(createActiveProjectStore("change").loadFor("s")?.id).toBe("p");
   });
 });

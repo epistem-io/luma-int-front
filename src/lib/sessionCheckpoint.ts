@@ -1,5 +1,6 @@
 import { AREA_SCOPING_TYPE, PANEL_COMPONENT_KEY } from "@/constants";
 import { MAP_PROGRESS_INDEX } from "./stepRules";
+import type { Workflow } from "./workflow";
 
 export const CHECKPOINT_VERSION = 2;
 
@@ -22,6 +23,14 @@ export interface CheckpointUploadedFile {
   size: number;
 }
 
+/** Identify Change: the later period's own step-1 settings. */
+export interface CheckpointMap2 {
+  temporalCoverage: string;
+  temporalCoverageUnit: string;
+  satelliteSource: string;
+  maximumCloudCover: number;
+}
+
 export interface CheckpointDrafts {
   step: 1 | 2 | 3 | 4;
   luc?: {
@@ -41,6 +50,8 @@ export interface SessionCheckpoint {
   version: typeof CHECKPOINT_VERSION;
   savedAt: string; // ISO timestamp, stamped by the writer
   owner: CheckpointOwner | null;
+  /** The page this checkpoint belongs to. Absent = Generate Map. */
+  workflow?: Workflow;
   sessionId: string;
   lastStepWithData: 1 | 2 | 3 | 4 | 5;
   stepKey: PANEL_COMPONENT_KEY;
@@ -62,6 +73,8 @@ export interface SessionCheckpoint {
     maximumCloudCover: number;
     /** Optional so checkpoints saved before the step 1 lock still load. */
     hasLeftStep1?: boolean;
+    /** Identify Change only: Map 2's period and satellite. */
+    map2?: CheckpointMap2;
   };
   luc?: {
     lucSource: "" | "quick" | "excel" | "default";
@@ -99,6 +112,7 @@ export interface SessionCheckpoint {
 
 export interface CheckpointInputs {
   owner: CheckpointOwner | null;
+  workflow: Workflow;
   sessionId: string;
   stepKey: PANEL_COMPONENT_KEY;
   progressPanelIndex: number;
@@ -114,6 +128,8 @@ export interface CheckpointInputs {
   temporalCoverageUnit: string;
   satelliteSource: string;
   maximumCloudCover: number;
+  /** Map 2's step-1 settings; only read when workflow is "change". */
+  map2: CheckpointMap2;
   hasLeftStep1: boolean;
   furthestProgressIndex: number;
   lucSource: "" | "quick" | "excel" | "default";
@@ -139,8 +155,17 @@ export interface CheckpointInputs {
   mapGenerated: boolean;
 }
 
+// The page a checkpoint belongs to. Checkpoints saved before Identify Change
+// existed carry no workflow: they are Generate Map.
+export const checkpointWorkflow = (cp: { workflow?: unknown }): Workflow =>
+  cp.workflow === "change" ? "change" : "generate";
+
+// Identify Change needs both periods before step 1 counts as recorded.
 export const isStep1Recorded = (i: CheckpointInputs): boolean =>
-  i.sessionId !== "" && i.polygonData !== null && i.temporalCoverage !== "";
+  i.sessionId !== "" &&
+  i.polygonData !== null &&
+  i.temporalCoverage !== "" &&
+  (i.workflow !== "change" || i.map2.temporalCoverage !== "");
 
 export const isStep2Recorded = (i: CheckpointInputs): boolean =>
   i.lucQuickPhase === "confirmed" || i.lucDefaultConfirmed;
@@ -282,6 +307,12 @@ export function buildCheckpoint(
       hasLeftStep1: i.hasLeftStep1,
     },
   };
+
+  // Generate Map checkpoints keep their old shape: no new keys.
+  if (i.workflow === "change" && checkpoint.basicInfo) {
+    checkpoint.workflow = "change";
+    checkpoint.basicInfo.map2 = { ...i.map2 };
+  }
 
   if (isStep2Recorded(i)) {
     checkpoint.luc = {

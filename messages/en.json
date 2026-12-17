@@ -971,6 +971,38 @@
       "cloudCoverageDescription": "Tutupan awan  adalah bla bla bla dan ditampilkan dalam persentase lorem ipsum lorem ipsum lorem ipsumlorem ipsum lorem ipsum lorem ipsum",
       "layerAndCompositesSubtitle": "Choose which satellite band combinations to visualise. Use the drag handles to adjust which layers appear on top.",
       "legendLULCsubtitleBefore": "LULC classification scheme is not defined yet."
+    },
+    "pageTabs": {
+      "generateMap": "Generate Map",
+      "identifyChange": "Identify Change",
+      "collaborativeMapping": "Collaborative Mapping",
+      "dashboard": "Dashboard",
+      "comingSoon": "Coming soon"
+    },
+    "changeStages": {
+      "bitemporal": "Bitemporal Map Generation",
+      "consistency": "Consistency Check",
+      "detect": "Detect Change",
+      "analyze": "Analyze Change"
+    },
+    "change": {
+      "map1": "Map 1",
+      "map2": "Map 2",
+      "map1And2": "Map 1 & 2",
+      "sameAreaCaption": "use the same area",
+      "resolutionHint": "Default Classification in Step 2 is only available at 100 m × 100 m. 10 m uses Sentinel-2, which starts in {year}, so both maps then need a year from {year} onward.",
+      "timePeriodDescription": "Set a time period for each map. Map 1 is the earlier period and Map 2 is the later one. Luma compares the two to show what has changed.",
+      "setTimePeriodBoth": "Set time period for both maps",
+      "periodOrderError": "Map 2 must start after Map 1 ends.",
+      "satelliteDescription": "Choose the satellite imagery and maximum cloud cover for each map. Luma has filled in recommended settings for each year, and you can change them if needed.",
+      "sameFamilyHint": "Both maps must use the same type of satellite. If Map 1 uses Landsat, Map 2 can't use Sentinel-2, and the other way around. This stops differences between satellites from showing up as land change.",
+      "useMap1Settings": "Use Map 1 settings for Map 2",
+      "setSatelliteBoth": "Set satellite imagery for both maps",
+      "mosaicFailedForMap": "The composite for {map} could not be loaded. Change its period or cloud cover and preview again.",
+      "classesDescription": "Choose the land use and land cover classes to map. The same classes are used for Map 1 and Map 2, so each area can be compared.",
+      "defaultOnly100Hint": "Default Classification is only available when both maps use 100 m × 100 m resolution.",
+      "dividerLabel": "Drag to compare Map 1 and Map 2",
+      "step3ComingNext": "Samples for two maps are coming next."
     }
   }
 }

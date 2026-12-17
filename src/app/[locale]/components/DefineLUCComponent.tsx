@@ -82,6 +82,11 @@ import {
   toSubmittedClass,
 } from "@/lib/lucFlow";
 import { useStepNavigation } from "./useStepNavigation";
+import { useWorkflow } from "@/contexts/workflowContext";
+import { isStepAvailable } from "@/lib/workflow";
+import { MapTag } from "./change/MapTag";
+import { useMapNames } from "./change/useMapNames";
+import { useTranslateOr } from "./useTranslateOr";
 import { hasUserSampleWork } from "@/lib/stepRules";
 import {
   resetClassificationInputs,
@@ -176,6 +181,9 @@ export const DefineLUCLeaveDialog = ({
 
 export const DefineLUCComponent = () => {
   const t = useTranslations("InteractivePanel");
+  const translateOr = useTranslateOr();
+  const mapNames = useMapNames();
+  const isChange = useWorkflow() === "change";
 
   const {
     defaultArray,
@@ -883,7 +891,11 @@ export const DefineLUCComponent = () => {
             ) : isSummaryShown ? (
               <div className="space-y-4">
                 <div className="p-3 rounded-xl border-[1.5px] border-dashed border-primary-pink/40 bg-primary-red-pink-light space-y-3">
-                  <SummaryHeading>{t("defineLUC.classificationScheme")}</SummaryHeading>
+                  <div className="flex flex-row items-center justify-between gap-x-3">
+                    <SummaryHeading>{t("defineLUC.classificationScheme")}</SummaryHeading>
+                    {/* Identify Change: one class list for both maps. */}
+                    {isChange && <MapTag>{mapNames.map1And2}</MapTag>}
+                  </div>
                   <div className="grid grid-cols-2 gap-x-4 gap-y-2.5">
                     <SummaryField label={t("defineLUC.scheme")} value={schemeLabel} />
                     {inputMethodLabel && (
@@ -966,6 +978,14 @@ export const DefineLUCComponent = () => {
                     </div>
                   </button>
                 </div>
+                {isChange && (
+                  <HintBox>
+                    {translateOr(
+                      "change.defaultOnly100Hint",
+                      "Default Classification is only available when both maps use 100 m × 100 m resolution.",
+                    )}
+                  </HintBox>
+                )}
                 {/* What choosing the default scheme gives up later: step 3 uses
                     Luma's reference samples and step 4's settings are fixed
                     (isAutoPointsFlow in the step 3/4 components). */}
@@ -1520,6 +1540,10 @@ export const DefineLUCFooter = () => {
     mapContext;
 
   const t = useTranslations("InteractivePanel");
+  const translateOr = useTranslateOr();
+  // Identify Change stops after step 2 for now: steps 3 and 4 are still
+  // built for one map, so nothing is sent on from here.
+  const isNextStepAvailable = isStepAvailable(useWorkflow(), 3);
   const { isSaving, runWithSaving } = useSavingTransition();
   const [isResetSamplesDialogOpen, setIsResetSamplesDialogOpen] =
     useState(false);
@@ -1741,6 +1765,14 @@ export const DefineLUCFooter = () => {
       confirmButtonCaption={t("defineLUC.resetSamplesConfirm")}
       cancelButtonCaption={t("common.cancel")}
     />
+    {!isNextStepAvailable && showNextButton && !isPickerPanel && (
+      <p className="px-3 pt-3 text-right font-aptos text-sm leading-5 text-neutral-500">
+        {translateOr(
+          "change.step3ComingNext",
+          "Samples for two maps are coming next.",
+        )}
+      </p>
+    )}
     <div className="p-3 pt-4 gap-x-2 flex flex-row">
       {showBackButton && (
         <Button
@@ -1761,7 +1793,9 @@ export const DefineLUCFooter = () => {
       {showNextButton && !isLUCLoading && (
         <Button
           onClick={() => runWithSaving(onClickNext)}
-          disabled={isNextDisabled || isSaving || isPickerPanel}
+          disabled={
+            isNextDisabled || isSaving || isPickerPanel || !isNextStepAvailable
+          }
           variant="primary"
           // On the picker it sits at the right, as in steps 1 and 4.
           className={isPickerPanel ? "ml-auto w-1/2" : "flex-1"}

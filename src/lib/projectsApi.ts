@@ -1,10 +1,13 @@
 import {PROJECTS_URL} from "@/constants";
 import {fetchWithAuth} from "./fetchWithAuth";
 import type {SessionCheckpoint} from "./sessionCheckpoint";
+import type {Workflow} from "./workflow";
 
 export interface ProjectSummary {
   id: string;
   name: string;
+  /** The page the project belongs to. Absent on older backends = Generate Map. */
+  workflow?: Workflow;
   last_step: number | null;
   shared_from: string | null;
   // Optional: absent from list responses of backends older than this field.

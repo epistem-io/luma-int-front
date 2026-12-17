@@ -16,6 +16,7 @@ import { MapGenerationContextContainer } from "@/contexts/mapGenerationContext";
 import { SessionCheckpointContainer } from "@/contexts/sessionCheckpointContext";
 import { ResumeSessionDialog } from "@/app/[locale]/components/ResumeSessionDialog";
 import { OnboardingDialog } from "@/components/OnboardingDialog";
+import { WorkflowBoundary } from "@/contexts/workflowContext";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -233,23 +234,27 @@ export default async function RootLayout({
       >
         <NextIntlClientProvider>
           <AuthContextContainer>
-            <GlobalContextContainer>
-              <MapContextContainer>
-                <MapGenerationContextContainer>
-                  <SessionCheckpointContainer>
-                    <div className="relative">
-                      <NavBar />
-                      {children}
-                      <ResumeSessionDialog />
-                      <OnboardingDialog />
-                      <Toaster />
-                      <Analytics />
-                    </div>
-                  </SessionCheckpointContainer>
-                </MapGenerationContextContainer>
-              </MapContextContainer>
-            </GlobalContextContainer>
+            {/* Wizard state is re-created per page (Generate Map, Identify
+                Change); login, toasts and analytics live outside it. */}
+            <WorkflowBoundary>
+              <GlobalContextContainer>
+                <MapContextContainer>
+                  <MapGenerationContextContainer>
+                    <SessionCheckpointContainer>
+                      <div className="relative">
+                        <NavBar />
+                        {children}
+                        <ResumeSessionDialog />
+                        <OnboardingDialog />
+                      </div>
+                    </SessionCheckpointContainer>
+                  </MapGenerationContextContainer>
+                </MapContextContainer>
+              </GlobalContextContainer>
+            </WorkflowBoundary>
           </AuthContextContainer>
+          <Toaster />
+          <Analytics />
         </NextIntlClientProvider>
       </body>
     </html>

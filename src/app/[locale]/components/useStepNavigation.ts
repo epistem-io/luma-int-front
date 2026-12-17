@@ -18,6 +18,8 @@ import {
   type WizardStep,
 } from "@/lib/stepRules";
 import { useContext } from "react";
+import { useWorkflow } from "@/contexts/workflowContext";
+import { isStepAvailable } from "@/lib/workflow";
 
 // The one place that moves between steps, so the step bar and every Back
 // button behave the same (panel, progress index, sample-point visibility).
@@ -43,8 +45,18 @@ export const useStepNavigation = () => {
     isTrainingDataChanged,
     uploadedFilesArray,
   } = useContext(MapGenerationContext);
-  const { markerVectorLayer, isPreviewingMosaic, markerArray } =
-    useContext(MapContext);
+  const {
+    markerVectorLayer,
+    isPreviewingMosaic: isPreviewingMosaic1,
+    isPreviewingMosaic2,
+    markerArray,
+  } = useContext(MapContext);
+  // Identify Change's step 1 is only saved once both maps show a composite.
+  const workflow = useWorkflow();
+  const isPreviewingMosaic =
+    workflow === "change"
+      ? isPreviewingMosaic1 && isPreviewingMosaic2
+      : isPreviewingMosaic1;
   const isSavingTransition = useIsSavingTransitionPending();
 
   const isMapFlow = progressPanelIndex >= MAP_PROGRESS_INDEX;
@@ -88,6 +100,8 @@ export const useStepNavigation = () => {
 
   const canJumpTo = (step: WizardStep) =>
     !isBusy &&
+    // Identify Change has no step 3 or 4 yet.
+    isStepAvailable(workflow, step) &&
     step - 1 !== activeStepIndex &&
     (canJumpToStep(step, progressPanelIndex) ||
       canJumpForward({

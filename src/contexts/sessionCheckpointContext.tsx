@@ -24,13 +24,25 @@ import {
   type LucView,
   MapGenerationContext,
 } from "@/contexts/mapGenerationContext";
-import { type ActiveProject, activeProjectStore } from "@/lib/activeProjectStore";
+import { useWorkflow } from "@/contexts/workflowContext";
+import { useRouter } from "@/i18n/navigation";
+import {
+  type ActiveProject,
+  createActiveProjectStore,
+} from "@/lib/activeProjectStore";
+import {
+  peekPendingProjectOpen,
+  setPendingProjectOpen,
+  takePendingProjectOpen,
+} from "@/lib/pendingProjectOpen";
+import { workflowPath } from "@/lib/workflow";
 import { createDebounced } from "@/lib/debounce";
 import { createProject, getProject, updateProjectCheckpoint } from "@/lib/projectsApi";
 import {
   buildCheckpoint,
   buildDrafts,
   type CheckpointInputs,
+  checkpointWorkflow,
   type CheckpointOwner,
   isStep1Recorded,
   restoredFurthestProgressIndex,
@@ -39,11 +51,8 @@ import {
   type SessionCheckpoint,
   shouldOfferResume,
 } from "@/lib/sessionCheckpoint";
-import { isValidCheckpoint, sessionStore } from "@/lib/sessionStore";
-import {
-  getTemporalRangeDateEnd,
-  getTemporalRangeDateStart,
-} from "@/lib/utils";
+import { createSessionStore, isValidCheckpoint } from "@/lib/sessionStore";
+import { restoreMosaicRequests } from "@/lib/mosaicQuery";
 import { Marker } from "@/types/marker";
 
 export type SaveStatus = "idle" | "saving" | "saved" | "error";
@@ -107,6 +116,16 @@ const SessionCheckpointContainer = ({ children }: { children: ReactNode }) => {
   const mapContext = useContext(MapContext);
   const mg = useContext(MapGenerationContext);
 
+  // Generate Map and Identify Change each keep their own saved work, so one
+  // page never resumes or overwrites the other's.
+  const workflow = useWorkflow();
+  const router = useRouter();
+  const sessionStore = useMemo(() => createSessionStore(workflow), [workflow]);
+  const activeProjectStore = useMemo(
+    () => createActiveProjectStore(workflow),
+    [workflow],
+  );
+
   const [saveStatus, setSaveStatus] = useState<SaveStatus>("idle");
   const [lastSavedCheckpoint, setLastSavedCheckpoint] =
     useState<SessionCheckpoint | null>(null);
@@ -130,6 +149,13 @@ const SessionCheckpointContainer = ({ children }: { children: ReactNode }) => {
   }, [mapContext.polygon]);
 
   const baseInputs: Omit<CheckpointInputs, "owner"> = {
+    workflow,
+    map2: {
+      temporalCoverage: mg.temporalCoverage2,
+      temporalCoverageUnit: mg.temporalCoverageUnit2,
+      satelliteSource: mg.satelliteSource2,
+      maximumCloudCover: mg.maximumCloudCover2,
+    },
     sessionId,
     stepKey: mg.stepKey,
     progressPanelIndex: mg.progressPanelIndex,
@@ -232,7 +258,7 @@ const SessionCheckpointContainer = ({ children }: { children: ReactNode }) => {
           return false;
         });
     })
-  }, []);
+  }, [sessionStore]);
 
   const debouncedDraftSave = useMemo(
     () =>
@@ -254,7 +280,7 @@ const SessionCheckpointContainer = ({ children }: { children: ReactNode }) => {
     void sessionStore.load().then((cp) => {
       setHasUnclaimedCheckpoint(cp !== null && cp.owner === null);
     });
-  }, [isAuthenticated, isHydrated]);
+  }, [isAuthenticated, isHydrated, sessionStore]);
 
   const canSaveProgress = !isAuthenticated && isStep1Recorded({ owner: null, ...baseInputs})
   const anonInputsRef = useRef<CheckpointInputs>({owner: null, ...baseInputs})
@@ -325,6 +351,9 @@ const SessionCheckpointContainer = ({ children }: { children: ReactNode }) => {
     if (!isHydrated || !isAuthenticated || !user) return;
     if (offeredEmailsRef.current.has(user.email)) return;
     offeredEmailsRef.current.add(user.email);
+    // A project handed over from the other page is opened instead (below);
+    // offering to resume older local work as well would only get in its way.
+    if (peekPendingProjectOpen() !== null) return;
     void sessionStore.load().then((cp) => {
       let effective = cp;
       if (cp && cp.owner === null) {
@@ -335,10 +364,13 @@ const SessionCheckpointContainer = ({ children }: { children: ReactNode }) => {
         setPendingResume(effective);
       }
     });
-  }, [isHydrated, isAuthenticated, user, sessionId]);
+  }, [isHydrated, isAuthenticated, user, sessionId, sessionStore]);
 
   const restoreSession = useCallback(
     (cp: SessionCheckpoint) => {
+      // Never load one page's work into the other page's wizard.
+      if (checkpointWorkflow(cp) !== workflow) return;
+
       setSessionId(cp.sessionId);
       mg.setStepKey(cp.stepKey);
       mg.setProgressPanelIndex(cp.progressPanelIndex);
@@ -360,6 +392,13 @@ const SessionCheckpointContainer = ({ children }: { children: ReactNode }) => {
         mg.setSatelliteSource(basicInfo.satelliteSource);
         mg.setMaximumCloudCover(basicInfo.maximumCloudCover);
         mg.setIsEditingSatelliteComposite(false);
+        const map2 = workflow === "change" ? basicInfo.map2 : undefined;
+        if (map2) {
+          mg.setTemporalCoverage2(map2.temporalCoverage);
+          mg.setTemporalCoverageUnit2(map2.temporalCoverageUnit);
+          mg.setSatelliteSource2(map2.satelliteSource);
+          mg.setMaximumCloudCover2(map2.maximumCloudCover);
+        }
         if (basicInfo.polygonGeoJSON) {
           try {
             const geometry = new GeoJSON().readGeometry(
@@ -378,24 +417,16 @@ const SessionCheckpointContainer = ({ children }: { children: ReactNode }) => {
           }
         }
         // Re-fetch the satellite composite (GEE tile URLs are transient and
-        // never persisted). isRestoring blocks all input until it finishes.
-        if (cp.sessionId && basicInfo.temporalCoverage) {
+        // never persisted). isRestoring blocks all input until it finishes,
+        // so it is only set when a request really goes out: step 1 saved
+        // half-way (no satellite yet) asks for nothing and must not block.
+        const mosaicRequests = restoreMosaicRequests(cp, workflow);
+        if (mosaicRequests.length > 0) {
           setIsRestoring(true);
           restoreMosaicStartedRef.current = false;
-          void mapContext.getMosaicMap({
-            sessionId: cp.sessionId,
-            startDate: getTemporalRangeDateStart(
-              basicInfo.temporalCoverage,
-              basicInfo.temporalCoverageUnit,
-            ),
-            endDate: getTemporalRangeDateEnd(
-              basicInfo.temporalCoverage,
-              basicInfo.temporalCoverageUnit,
-            ),
-            landsatVersion: basicInfo.satelliteSource,
-            cloudCover: basicInfo.maximumCloudCover,
-            spatialResolution: basicInfo.spatialResolution,
-          });
+          for (const request of mosaicRequests) {
+            void mapContext.getMosaicMap(request);
+          }
         }
       }
 
@@ -477,14 +508,17 @@ const SessionCheckpointContainer = ({ children }: { children: ReactNode }) => {
       setSaveStatus("saved");
       setPendingResume(null);
     },
-    [mapContext, mg, setSessionId],
+    [mapContext, mg, setSessionId, workflow],
   );
 
   // End the blocking restore phase once the mosaic fetch completes
   // (isMosaicLoading goes true on start and false in getMosaicMap's finally).
+  // Identify Change fetches two composites and waits for both.
+  const isAnyMosaicLoading =
+    mapContext.isMosaicLoading || mapContext.isMosaicLoading2;
   useEffect(() => {
     if (!isRestoring) return;
-    if (mapContext.isMosaicLoading) {
+    if (isAnyMosaicLoading) {
       restoreMosaicStartedRef.current = true;
       return;
     }
@@ -492,7 +526,7 @@ const SessionCheckpointContainer = ({ children }: { children: ReactNode }) => {
       restoreMosaicStartedRef.current = false;
       setIsRestoring(false);
     }
-  }, [isRestoring, mapContext.isMosaicLoading]);
+  }, [isRestoring, isAnyMosaicLoading]);
 
   const resumePendingSession = useCallback(() => {
     if (!pendingResume) return;
@@ -504,13 +538,13 @@ const SessionCheckpointContainer = ({ children }: { children: ReactNode }) => {
     } else {
       setShouldOfferNaming(true);
     }
-  }, [pendingResume, restoreSession]);
+  }, [pendingResume, restoreSession, activeProjectStore]);
 
   const discardPendingSession = useCallback(() => {
     setPendingResume(null);
     void sessionStore.clear();
     activeProjectStore.clear();
-  }, []);
+  }, [sessionStore, activeProjectStore]);
 
   const clearCheckpoint = useCallback(() => {
     debouncedDraftSave.cancel();
@@ -524,7 +558,7 @@ const SessionCheckpointContainer = ({ children }: { children: ReactNode }) => {
     activeProjectStore.clear();
     setActiveProject(null);
     setShouldOfferNaming(false);
-  }, [debouncedDraftSave]);
+  }, [debouncedDraftSave, sessionStore, activeProjectStore]);
 
   const canNameProject =
     isAuthenticated && activeProject === null && candidate !== null;
@@ -553,7 +587,7 @@ const SessionCheckpointContainer = ({ children }: { children: ReactNode }) => {
         return false;
       }
     },
-    [isAuthenticated],
+    [isAuthenticated, activeProjectStore],
   );
 
   const openProject = useCallback(
@@ -563,6 +597,16 @@ const SessionCheckpointContainer = ({ children }: { children: ReactNode }) => {
         // Validate before touching anything: a failed open must not wipe the
         // current work.
         if (!isValidCheckpoint(detail.checkpoint)) return false;
+
+        // A project made on the other page (Generate Map / Identify Change)
+        // is opened there: this page's wizard cannot hold it, and its own
+        // work stays as it is. The other page picks the id up on arrival.
+        const projectWorkflow = checkpointWorkflow(detail.checkpoint);
+        if (projectWorkflow !== workflow) {
+          if (!setPendingProjectOpen(id)) return false;
+          router.push(workflowPath(projectWorkflow));
+          return true;
+        }
 
         // Drop any draft queued for the project being left, then start from a
         // clean slate: restoreSession only sets what the checkpoint contains,
@@ -585,8 +629,28 @@ const SessionCheckpointContainer = ({ children }: { children: ReactNode }) => {
         return false;
       }
     },
-    [debouncedDraftSave, mapContext, mg, restoreSession],
+    [
+      debouncedDraftSave,
+      mapContext,
+      mg,
+      restoreSession,
+      workflow,
+      router,
+      activeProjectStore,
+    ],
   );
+
+  // Arriving from the other page with a project to open (see openProject).
+  // Waits for the map, which restoring a project draws on.
+  const hasMap = mapContext.mapInstance !== null;
+  const openProjectRef = useRef(openProject);
+  openProjectRef.current = openProject;
+  useEffect(() => {
+    if (!isHydrated || !isAuthenticated || !user || !hasMap) return;
+    const id = takePendingProjectOpen();
+    if (id === null) return;
+    void openProjectRef.current(id);
+  }, [isHydrated, isAuthenticated, user, hasMap]);
 
   const dismissNamingOffer = useCallback(
     () => setShouldOfferNaming(false),
@@ -609,7 +673,7 @@ const SessionCheckpointContainer = ({ children }: { children: ReactNode }) => {
     const renamed = { ...current, name };
     activeProjectStore.save(renamed);
     setActiveProject(renamed);
-  }, []);
+  }, [activeProjectStore]);
 
   const handleProjectDeleted = useCallback((id: string) => {
     const current = activeProjectRef.current;
@@ -618,7 +682,7 @@ const SessionCheckpointContainer = ({ children }: { children: ReactNode }) => {
     setActiveProject(null);
     setSaveStatus("idle");
     setShouldOfferNaming(false);
-  }, []);
+  }, [activeProjectStore]);
 
   const recordedSteps = useMemo(
     () => [
