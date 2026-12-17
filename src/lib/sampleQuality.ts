@@ -1,4 +1,4 @@
-// What the sample quality cards (step 3's result, step 4's score columns)
+// What the sample quality cards (step 3's result, step 4's score sections)
 // say about class pairs and about classes that are short of samples.
 
 /** The pairs below the good threshold, least separable first, cut to `max`. */

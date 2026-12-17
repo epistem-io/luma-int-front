@@ -680,6 +680,8 @@
       "quality": {
         "title": "Predictor selection quality",
         "note": "Change your predictors and re-check as often as you like to improve the score. Classification Model Training settings don't affect this score.",
+        "silhouetteNote": "This is a silhouette score (-1 to 1). It is stricter than the score in Step 3, so a good score there can be lower here.",
+        "silhouetteScore": "Silhouette score",
         "overviewTitle": "Training Data Quality Overview",
         "withoutPredictor": "Without Predictor",
         "withPredictor": "With Predictor",

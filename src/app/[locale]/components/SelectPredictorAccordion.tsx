@@ -17,6 +17,7 @@ import { showErrorToast } from "@/components/ui/error-toast";
 import {
   defaultOpenPredictorGroups,
   fetchPredictorDownloadUrl,
+  formatScore,
   isNewSelectionToCheck,
   isRecommendationSelected,
   isSeparabilityStale,
@@ -719,7 +720,7 @@ const ReselectBox = ({
   score,
 }: {
   checkedLabels: string[];
-  score: SampleQualityResult | null;
+  score: PredictorSeparabilitySilhouette | null;
 }) => {
   const tInteractive = useTranslations("InteractivePanel");
   const translateOr = useTranslateOr();
@@ -737,11 +738,11 @@ const ReselectBox = ({
           <span
             className={cn(
               "shrink-0 rounded-md px-2 py-0.5 font-aptos text-xs font-bold leading-4.5",
-              LEVEL_BADGE[score.overall],
+              LEVEL_BADGE[score.level],
             )}
           >
-            {tInteractive(sampleQualityOverallKey(score.overall))} ·{" "}
-            {score.mean_td.toFixed(2)}
+            {tInteractive(sampleQualityOverallKey(score.level))} ·{" "}
+            {formatScore(score.overall)}
           </span>
         )}
       </div>

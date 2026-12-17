@@ -12,13 +12,16 @@ import {
   isRecommendationSelected,
   isSeparabilityStale,
   latestRecommendation,
+  latestScore,
   legendGradient,
   lowSampleCount,
   needsOptimizerRun,
   predictorLabels,
   predictorSecondaryText,
   pruneSelectedPredictors,
+  qualityScores,
   recommendedAvailableIds,
+  scoreChange,
   separabilitySets,
   separabilityVerdict,
   shouldAutoApplyRecommendation,
@@ -736,6 +739,25 @@ const silhouette = (
   min_pairwise: 0.02,
   worst_pair: "Forest vs Agroforest",
   negative_sample_ratio: 0.19,
+  pair_counts: { good: 1, weak: 1, poor: 1, total: 3 },
+  classes_good: 1,
+  classes_total: 3,
+  classes_analyzed: 3,
+  low_sample_classes: [],
+  ...overrides,
+});
+
+// Step 3's result: scored with TD, with the silhouette of the same samples.
+const stepThree = (
+  overrides: Partial<SampleQualityResult> = {},
+): SampleQualityResult => ({
+  mean_td: 2,
+  overall: "good",
+  pair_counts: { good: 3, weak: 0, poor: 0, total: 3 },
+  classes_good: 3,
+  classes_total: 3,
+  problem_pairs: [],
+  silhouette: silhouette(0.1),
   ...overrides,
 });
 
@@ -792,6 +814,16 @@ describe("fetchPredictorSeparability", () => {
   it("rejects when the backend had nothing to analyse", async () => {
     fetchMock.mockResolvedValue(
       jsonResponse({ message: "success", sample_quality: null, comparison: null }),
+    );
+
+    await expect(fetchPredictorSeparability("s1", ["NDVI"])).rejects.toThrow();
+  });
+
+  it("rejects when the predictors could not be scored", async () => {
+    const value = comparison();
+    value.sets[1].silhouette = null;
+    fetchMock.mockResolvedValue(
+      jsonResponse({ message: "success", sample_quality: null, comparison: value }),
     );
 
     await expect(fetchPredictorSeparability("s1", ["NDVI"])).rejects.toThrow();
@@ -880,8 +912,78 @@ describe("formatScore and formatShare", () => {
     expect(formatScore(-0.018)).toBe("-0.02");
   });
 
+  it("shows no minus sign on a score that rounds to zero", () => {
+    expect(formatScore(-0.002)).toBe("0.00");
+  });
+
   it("shows a ratio as a whole percentage", () => {
     expect(formatShare(0.19)).toBe("19%");
     expect(formatShare(0.076)).toBe("8%");
+  });
+});
+
+describe("qualityScores", () => {
+  it("starts from the silhouette of the step 3 samples, not their TD", () => {
+    expect(qualityScores(stepThree(), null)).toEqual({
+      before: silhouette(0.1),
+      after: null,
+    });
+  });
+
+  it("has no score when step 3 was not checked", () => {
+    expect(qualityScores(null, null)).toEqual({ before: null, after: null });
+  });
+
+  it("compares the two silhouettes of one check", () => {
+    const check = { sample_quality: stepThree(), comparison: comparison() };
+
+    const { before, after } = qualityScores(stepThree(), check);
+
+    expect(before?.overall).toBe(0.2);
+    expect(after?.overall).toBe(0.45);
+  });
+
+  it("keeps the step 3 score when the check has none without predictors", () => {
+    const value = comparison();
+    value.sets[0].silhouette = null;
+    const check = { sample_quality: null, comparison: value };
+
+    expect(qualityScores(stepThree(), check).before?.overall).toBe(0.1);
+  });
+});
+
+describe("scoreChange", () => {
+  it("follows the silhouette score", () => {
+    expect(scoreChange(silhouette(0.2), silhouette(0.45))).toEqual({
+      delta: 0.25,
+      direction: "up",
+    });
+    expect(scoreChange(silhouette(0.45), silhouette(0.2))?.direction).toBe("down");
+  });
+
+  it("is the same when the difference does not show at two decimals", () => {
+    expect(scoreChange(silhouette(0.028), silhouette(0.03))).toEqual({
+      delta: 0,
+      direction: "same",
+    });
+  });
+
+  it("needs both scores", () => {
+    expect(scoreChange(silhouette(0.2), null)).toBeNull();
+    expect(scoreChange(null, silhouette(0.2))).toBeNull();
+  });
+});
+
+describe("latestScore", () => {
+  const check = { sample_quality: null, comparison: comparison() };
+
+  it("is the score with predictors once they were checked", () => {
+    expect(
+      latestScore(stepThree(), check, ["NDVI", "ELEVATION"])?.overall,
+    ).toBe(0.45);
+  });
+
+  it("goes back to the step 3 samples when the predictors changed", () => {
+    expect(latestScore(stepThree(), check, ["NDVI"])?.overall).toBe(0.1);
   });
 });

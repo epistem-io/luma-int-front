@@ -329,7 +329,18 @@ interface PredictorDownloadResult {
   skipped: PredictorSkipped[];
 }
 
-interface PredictorSeparabilitySilhouette {
+// The silhouette score of the samples: what step 4 shows, with and without
+// predictors. Step 3 shows Transformed Divergence (SampleQualityResult).
+interface PredictorSeparabilitySilhouette
+  extends Pick<
+    SampleQualityResult,
+    | "pair_counts"
+    | "classes_good"
+    | "classes_total"
+    | "classes_analyzed"
+    | "classes_dropped"
+    | "low_sample_classes"
+  > {
   // Overall silhouette score, -1 to 1; higher = classes further apart.
   overall: number;
   level: SampleQualityOverall;
@@ -429,6 +440,8 @@ interface SampleQualityResult {
   classes_dropped?: SampleQualityDroppedClass[];
   low_sample_classes?: SampleQualityLowSampleClass[];
   problem_pairs: SampleQualityPair[];
+  // The same samples scored with the silhouette, for step 4's comparison.
+  silhouette?: PredictorSeparabilitySilhouette | null;
 }
 
 interface SampleQualityRes {

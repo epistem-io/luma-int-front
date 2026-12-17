@@ -415,8 +415,9 @@ export const fetchPredictorSeparability = async (
     comparison?: PredictorSeparabilityComparison | null;
   };
   // Null when the backend had nothing to analyse (fewer than two classes,
-  // or no sample on valid imagery).
-  if (!comparison) {
+  // or no sample on valid imagery); without a silhouette there were too few
+  // samples to score.
+  if (!comparison || !separabilitySets(comparison).after?.silhouette) {
     throw new Error("The analysis returned no result for these samples");
   }
   return { sample_quality: sample_quality ?? null, comparison };
@@ -464,14 +465,17 @@ export const isSeparabilityStale = (
   );
 };
 
-export const formatScore = (value: number) => value.toFixed(2);
+// + 0 turns a rounded -0 into 0.
+export const formatScore = (value: number) =>
+  (Math.round(value * 100) / 100 + 0).toFixed(2);
 
 export const formatShare = (ratio: number) => `${Math.round(ratio * 100)}%`;
 
 // ---------------------------------------------------------------------------
 // Step 4 layout: the Predictor Selection card and the Predictor selection
-// quality card, which sets the score with predictors beside the score from
-// step 3 (both are the usual Mean TD summary).
+// quality card, which compares the score with predictors to the score of the
+// same samples without them. Both are silhouette scores: step 3's Mean TD is
+// meant for the spectral bands alone and only rises as bands are added.
 
 /** What the note at the top of the Predictor Selection card is about. */
 export type PredictorNoteState =
@@ -511,38 +515,42 @@ export const defaultOpenPredictorGroups = (
 };
 
 /**
- * The two scores the quality card compares. Before a step 4 check, the left
- * one is the score from step 3 (when the user ran it there). A check returns
- * the satellite-bands-only score of the same run, which then replaces it so
- * that both sides are computed the same way.
+ * The two scores the quality card compares. Before a step 4 check, the one
+ * without predictors comes from step 3 (when the user ran it there). A check
+ * returns the satellite-bands-only score of the same run, which then replaces
+ * it so that both are computed on the same pixels.
  */
 export const qualityScores = (
   stepThree: SampleQualityResult | null,
   check: PredictorSeparabilityResult | null,
-): { before: SampleQualityResult | null; after: SampleQualityResult | null } => {
-  if (!check) return { before: stepThree, after: null };
+): {
+  before: PredictorSeparabilitySilhouette | null;
+  after: PredictorSeparabilitySilhouette | null;
+} => {
+  const fromStepThree = stepThree?.silhouette ?? null;
+  if (!check) return { before: fromStepThree, after: null };
 
   const sets = separabilitySets(check.comparison);
   return {
-    before: sets.before?.td ?? stepThree,
-    after: sets.after?.td ?? check.sample_quality,
+    before: sets.before?.silhouette ?? fromStepThree,
+    after: sets.after?.silhouette ?? null,
   };
 };
 
 export type ScoreDirection = "up" | "same" | "down";
 
 /**
- * The change in Mean TD from the left score to the right one, at the two
- * decimals the scores are shown with.
+ * The change from the score without predictors to the one with them, at the
+ * two decimals the scores are shown with.
  */
 export const scoreChange = (
-  before: SampleQualityResult | null,
-  after: SampleQualityResult | null,
+  before: PredictorSeparabilitySilhouette | null,
+  after: PredictorSeparabilitySilhouette | null,
 ): { delta: number; direction: ScoreDirection } | null => {
   if (!before || !after) return null;
 
   // + 0 turns a rounded -0 into 0.
-  const delta = Math.round((after.mean_td - before.mean_td) * 100) / 100 + 0;
+  const delta = Math.round((after.overall - before.overall) * 100) / 100 + 0;
   return {
     delta,
     direction: delta > 0 ? "up" : delta < 0 ? "down" : "same",
@@ -560,7 +568,7 @@ export type StepFourScoreState =
   | "outdated"
   | "empty";
 
-/** What the "Sample Quality from Step 4" column shows. */
+/** What the "With Predictor" section shows. */
 export const stepFourScoreState = (input: {
   isLoading: boolean;
   error: string;
@@ -606,7 +614,7 @@ export const latestScore = (
   stepThree: SampleQualityResult | null,
   check: PredictorSeparabilityResult | null,
   selected: string[],
-): SampleQualityResult | null => {
+): PredictorSeparabilitySilhouette | null => {
   const current =
     check && !isSeparabilityStale(check.comparison, selected) ? check : null;
   const { before, after } = qualityScores(stepThree, current);
@@ -646,7 +654,7 @@ export const stepFourProgress = (input: {
 
 /**
  * A count tile's label ("Good > 1.8") as its name and its range, so the
- * tile can show them on two lines. A label with no range, or with nothing
+ * tile can show the name alone. A label with no range, or with nothing
  * before it, stays whole.
  */
 export const splitScoreTileLabel = (label: string): [string, string] => {

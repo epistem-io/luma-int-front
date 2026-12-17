@@ -680,6 +680,8 @@
       "quality": {
         "title": "Kualitas pemilihan prediktor",
         "note": "Ubah prediktor Anda dan periksa ulang sesering yang Anda mau untuk meningkatkan skor. Pengaturan Pelatihan Model Klasifikasi tidak memengaruhi skor ini.",
+        "silhouetteNote": "Ini adalah skor silhouette (-1 hingga 1). Skor ini lebih ketat daripada skor di Langkah 3, sehingga skor yang baik di sana bisa lebih rendah di sini.",
+        "silhouetteScore": "Skor silhouette",
         "overviewTitle": "Ringkasan Kualitas Data Sampel",
         "withoutPredictor": "Tanpa Prediktor",
         "withPredictor": "Dengan Prediktor",
