@@ -269,11 +269,14 @@ export const ImproveAccuracyDialog = ({
             ]}
             buttonLabel={
               canFixSamples
-                ? translateOr("yourMap.improveFixAction", "Fix Training Sample")
-                : translateOr(
-                    "yourMap.improveFixUnavailable",
-                    "Not available with Default Classification",
-                  )
+                ? translateOr("yourMap.improveFixAction", {
+                    en: "Fix Training Sample",
+                    id: "Perbaiki Sampel Latih",
+                  })
+                : translateOr("yourMap.improveFixUnavailable", {
+                    en: "Not available with Default Classification",
+                    id: "Tidak tersedia untuk Klasifikasi Bawaan",
+                  })
             }
             disabled={!canFixSamples}
             onAction={() => startImprovement("samples")}

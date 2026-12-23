@@ -139,12 +139,12 @@ export const PredictorQualityAccordion = () => {
 
   const withoutPredictorLabel = translateOr(
     "lulcParams.quality.withoutPredictor",
-    "Without Predictor",
+    { en: "Without Predictor", id: "Tanpa Prediktor" },
   );
-  const withPredictorLabel = translateOr(
-    "lulcParams.quality.withPredictor",
-    "With Predictor",
-  );
+  const withPredictorLabel = translateOr("lulcParams.quality.withPredictor", {
+    en: "With Predictor",
+    id: "Dengan Prediktor",
+  });
 
   const recheckButton = !isViewOnly && (
     <div className="space-y-1.5">
@@ -231,14 +231,12 @@ export const PredictorQualityAccordion = () => {
           {tInteractive("dataTraining.sampleQualityDescription")}
         </p>
 
+        {/* One text: it ends with what a silhouette score is and why it can
+            be lower than step 3's. */}
         <HintBox>
           {translateOr(
             "lulcParams.quality.note",
-            "Change your predictors and re-check as often as you like to improve the score. Classification Model Training settings don't affect this score.",
-          )}{" "}
-          {translateOr(
-            "lulcParams.quality.silhouetteNote",
-            "This is a silhouette score (-1 to 1). It is stricter than the score in Step 3, so a good score there can be lower here.",
+            "Change your predictors and re-check as often as you like to improve the score. Classification Model Training settings do not affect this score. It is a silhouette score (-1 to 1) and is stricter than the score in Step 3, so a good score here may be lower than the one in Step 3.",
           )}
         </HintBox>
 
@@ -327,10 +325,10 @@ export const PredictorQualityAccordion = () => {
                   fromStep4, emptyText) still hold the previous wording in
                   Tolgee for versions already deployed. */}
               <p className="font-aptos text-lg font-bold leading-6 text-white">
-                {translateOr(
-                  "lulcParams.quality.overviewTitle",
-                  "Training Data Quality Overview",
-                )}
+                {translateOr("lulcParams.quality.overviewTitle", {
+                  en: "Training Data Quality Overview",
+                  id: "Ringkasan Kualitas Data Sampel",
+                })}
               </p>
             </div>
           </div>
@@ -404,10 +402,10 @@ export const PredictorQualityAccordion = () => {
                         "lulcParams.quality.outdatedText",
                         "Your predictors changed since the last check. Check the score again to compare.",
                       )
-                    : translateOr(
-                        "lulcParams.quality.checkDescription",
-                        "Check the separability of your training data with selected predictors as additional input. Different predictors selection might result in better separability. Consider changing/adding the training data in Step 3 if the quality remains unsatisfactory.",
-                      )
+                    : translateOr("lulcParams.quality.checkDescription", {
+                        en: "Check the separability of your training data with selected predictors as additional input. Different predictors selection might result in better separability. Consider changing/adding the training data in Step 3 if the quality remains unsatisfactory.",
+                        id: "Cek keterpisahan data sampel Anda dengan prediktor terpilih sebagai masukan tambahan. Pilihan prediktor yang berbeda dapat menghasilkan keterpisahan yang lebih baik. Pertimbangkan untuk mengubah atau menambah data sampel di Langkah 3 jika kualitasnya tetap belum memuaskan.",
+                      })
                 }
               >
                 {recheckButton}
@@ -452,10 +450,10 @@ export const QualityScoreFields = ({
           value={t(sampleQualityOverallKey(score.level))}
         />
         <SummaryField
-          label={translateOr(
-            "lulcParams.quality.silhouetteScore",
-            "Silhouette score",
-          )}
+          label={translateOr("lulcParams.quality.silhouetteScore", {
+            en: "Silhouette score",
+            id: "Skor silhouette",
+          })}
           value={formatScore(score.overall)}
         />
       </div>

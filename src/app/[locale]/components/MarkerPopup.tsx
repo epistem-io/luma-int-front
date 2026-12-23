@@ -14,7 +14,7 @@ import {
 import { MapGenerationContext } from "@/contexts/mapGenerationContext";
 import Image from "next/image";
 import { MapContext } from "@/contexts/mapContext";
-import { haveSamplesChanged } from "@/lib/stepRules";
+import { canEditSamples, haveSamplesChanged } from "@/lib/stepRules";
 import VectorSource from "ol/source/Vector";
 import Overlay from "ol/Overlay";
 import Feature from "ol/Feature";
@@ -47,8 +47,12 @@ export const MarkerPopup = ({
 }) => {
   // const { classArray } = useContext(MapGenerationContext);
   const { mapInstance } = useContext(MapContext);
-  const { setIsTrainingDataChanged, setSampleQuality, setSampleQualityError } =
-    useContext(MapGenerationContext);
+  const {
+    stepKey,
+    setIsTrainingDataChanged,
+    setSampleQuality,
+    setSampleQualityError,
+  } = useContext(MapGenerationContext);
 
   // A point removed or given another class here changes the samples just as
   // points added in sampling mode do: step 3 saves them again on Next, and
@@ -62,6 +66,12 @@ export const MarkerPopup = ({
 
   const [isEditing, setIsEditing] = useState(false);
   const [selectedClass, setSelectedClass] = useState("");
+
+  // The popup stays on the map after step 3's edit screen is left (also over
+  // the hidden points of later steps). There it only shows the point: no
+  // screen but the edit screen saves a change made here.
+  const canEdit = canEditSamples(stepKey);
+  const isEditingHere = isEditing && canEdit;
 
   const t = useTranslations("InteractivePanel");
 
@@ -180,7 +190,7 @@ export const MarkerPopup = ({
             <p className="font-noto-sans text-xl font-bold leading-7 tracking-[-0.2px]">
               {el?.name}
             </p>
-            {isEditing && (
+            {isEditingHere && (
               <Button
                 variant={"primary"}
                 size={"icon-sm"}
@@ -196,7 +206,7 @@ export const MarkerPopup = ({
                 <Check className="text-white size-4.5" />
               </Button>
             )}
-            {!isEditing && (
+            {canEdit && !isEditing && (
               <Button
                 variant={"ghost"}
                 size={"icon-sm"}
@@ -212,7 +222,7 @@ export const MarkerPopup = ({
               LULC Class
             </p>
             <Select value={selectedClass} onValueChange={onSelectChange}>
-              <SelectTrigger disabled={!isEditing} className="w-full">
+              <SelectTrigger disabled={!isEditingHere} className="w-full">
                 <SelectValue placeholder={t(
                                           "dataTraining.selectLULCClassPlaceholder",
                                         )} />
@@ -230,7 +240,7 @@ export const MarkerPopup = ({
               </SelectContent>
             </Select>
           </div>
-          {isEditing && (
+          {isEditingHere && (
             <div className="w-full">
               <p
                 onClick={() => {
