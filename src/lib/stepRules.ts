@@ -44,6 +44,76 @@ const STEP_TARGETS: Record<
 // The panel (each step's summary) and progress index a step jump lands on.
 export const getStepTarget = (step: WizardStep) => STEP_TARGETS[step];
 
+// The two ways to improve a generated map (Improve Accuracy on Your Map):
+// new parameters in step 4, or fixed samples in step 3 followed by step 4.
+export type ImprovementOption = "params" | "samples";
+
+export interface ImprovementTarget {
+  stepKey: PANEL_COMPONENT_KEY;
+  progressPanelIndex: number;
+  // Whether step 4 starts over (predictors, score check, model settings).
+  resetsStepFour: boolean;
+}
+
+const IMPROVEMENT_TARGETS: Record<ImprovementOption, ImprovementTarget> = {
+  // New parameters: step 4 keeps what was set, ready to be adjusted.
+  params: {
+    stepKey: PANEL_COMPONENT_KEY.LULC_PARAMS,
+    progressPanelIndex: 3,
+    resetsStepFour: false,
+  },
+  // Fixed samples: its card says "Data from Steps 4 & 5 will be reset".
+  samples: {
+    stepKey: PANEL_COMPONENT_KEY.DATA_TRAINING,
+    progressPanelIndex: 2,
+    resetsStepFour: true,
+  },
+};
+
+// Where an improvement option reopens the flow: the step's editing panel,
+// with the progress index back at that step so it is no longer view-only.
+export const getImprovementTarget = (option: ImprovementOption) =>
+  IMPROVEMENT_TARGETS[option];
+
+// How far the step bar may still jump once an improvement has started. A
+// step 4 that starts over is reached again through step 3's Next only.
+export const furthestAfterImprovement = (
+  target: ImprovementTarget,
+  furthestProgressIndex: number,
+): number =>
+  target.resetsStepFour
+    ? Math.min(furthestProgressIndex, target.progressPanelIndex)
+    : furthestProgressIndex;
+
+// Whether an improvement option has something the user can change. The
+// default classification prepares its own samples, so step 3 has none to fix.
+export const isImprovementAvailable = (
+  option: ImprovementOption,
+  isAutoPointsFlow: boolean,
+): boolean => option === "params" || !isAutoPointsFlow;
+
+// Which improvement-mode note a panel shows. The on-screen sampling panel
+// has none: it is kept small while points are placed on the map.
+export const getImprovementBanner = (
+  stepKey: PANEL_COMPONENT_KEY,
+  isImprovementMode: boolean,
+): ImprovementOption | null => {
+  if (!isImprovementMode) return null;
+  if (
+    stepKey === PANEL_COMPONENT_KEY.DATA_TRAINING ||
+    stepKey === PANEL_COMPONENT_KEY.DATA_TRAINING_SUMMARY
+  ) {
+    return "samples";
+  }
+  if (
+    stepKey === PANEL_COMPONENT_KEY.LULC_PARAMS ||
+    stepKey === PANEL_COMPONENT_KEY.LULC_PARAMS_SUMMARY
+  ) {
+    return "params";
+  }
+  return null;
+};
+
 // Earlier steps can always be jumped to; after the map exists, any step.
 // Forward jumps before the map go through canJumpForward.
 export const canJumpToStep = (step: WizardStep, progressPanelIndex: number) =>
@@ -71,6 +141,19 @@ export const getDirtySteps = (input: {
   2: !input.isStep2Confirmed || !input.classesMatchSubmitted,
   3: input.isTrainingDataChanged || !input.hasSamples,
 });
+
+// Whether an edit left the samples different: a point added or removed, or
+// one given another class. Step 3 then saves them again on Next, and the
+// scores made on the old samples no longer stand.
+export const haveSamplesChanged = (
+  before: { id: string; class_id: number }[],
+  after: { id: string; class_id: number }[],
+): boolean =>
+  before.length !== after.length ||
+  before.some(
+    (item, index) =>
+      item.id !== after[index].id || item.class_id !== after[index].class_id,
+  );
 
 // Steps that are reached and still hold their data (step 2: confirmed
 // classes, step 3: samples, step 4: reached). The step bar shows filled

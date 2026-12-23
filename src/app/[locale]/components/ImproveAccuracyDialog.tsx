@@ -8,13 +8,19 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { PANEL_COMPONENT_KEY } from "@/constants";
 import { MapContext } from "@/contexts/mapContext";
 import { MapGenerationContext } from "@/contexts/mapGenerationContext";
+import {
+  furthestAfterImprovement,
+  getImprovementTarget,
+  type ImprovementOption,
+  isImprovementAvailable,
+} from "@/lib/stepRules";
 import { cn } from "@/lib/utils";
 import { X } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { type ReactNode, useContext } from "react";
+import { useTranslateOr } from "./useTranslateOr";
 
 interface ImproveAccuracyDialogProps {
   open: boolean;
@@ -149,8 +155,10 @@ export const ImproveAccuracyDialog = ({
   onOpenChange,
 }: ImproveAccuracyDialogProps) => {
   const t = useTranslations("InteractivePanel.yourMap");
+  const translateOr = useTranslateOr();
 
   const {
+    isAutoPointsFlow,
     setIsYourMapDialogVisible,
     setIsImprovementMode,
     setLULCParamsOpenAccordion,
@@ -166,12 +174,18 @@ export const ImproveAccuracyDialog = ({
     setIsGenerationError,
     setThematicAccuracy,
     setThematicAccuracyError,
+    resetStepFour,
+    setFurthestProgressIndex,
   } = useContext(MapGenerationContext);
   const { mapInstance, finalLayer, setFinalLayer } = useContext(MapContext);
 
-  const onResetParameters = () => {
+  const canFixSamples = isImprovementAvailable("samples", isAutoPointsFlow);
+
+  // "params" reopens step 4 with its settings kept; "samples" reopens step 3's
+  // sample editor and starts step 4 over, as its card says.
+  const startImprovement = (option: ImprovementOption) => {
     // Clear the step-5 result so returning to step 5 regenerates the map with
-    // the reconfigured parameters instead of showing the stale one.
+    // the changed inputs instead of showing the stale one.
     if (finalLayer) {
       mapInstance?.removeLayer(finalLayer);
     }
@@ -187,10 +201,16 @@ export const ImproveAccuracyDialog = ({
     setThematicAccuracy(null);
     setThematicAccuracyError("");
 
+    const target = getImprovementTarget(option);
+    if (target.resetsStepFour) resetStepFour();
+    setFurthestProgressIndex((furthest) =>
+      furthestAfterImprovement(target, furthest),
+    );
     setIsImprovementMode(true);
+    // Step 4 opens on its first card, also when it is reached through step 3.
     setLULCParamsOpenAccordion("predictor");
-    setStepKey(PANEL_COMPONENT_KEY.LULC_PARAMS);
-    setProgressPanelIndex(3);
+    setStepKey(target.stepKey);
+    setProgressPanelIndex(target.progressPanelIndex);
 
     onOpenChange(false);
     setIsYourMapDialogVisible(false);
@@ -232,8 +252,10 @@ export const ImproveAccuracyDialog = ({
               t.rich("improveResetNoteBoost", { b: boldChunk }),
             ]}
             buttonLabel={t("improveResetButton")}
-            onAction={onResetParameters}
+            onAction={() => startImprovement("params")}
           />
+          {/* The button uses new keys: improveFixButton still holds "Coming
+              Soon" in Tolgee for versions already deployed. */}
           <OptionCard
             title={t("improveFixTitle")}
             description={t("improveFixDescription")}
@@ -245,8 +267,16 @@ export const ImproveAccuracyDialog = ({
               t.rich("improveFixNoteTime", { b: boldChunk }),
               t.rich("improveFixNoteBoost", { b: boldChunk }),
             ]}
-            buttonLabel={t("improveFixButton")}
-            disabled
+            buttonLabel={
+              canFixSamples
+                ? translateOr("yourMap.improveFixAction", "Fix Training Sample")
+                : translateOr(
+                    "yourMap.improveFixUnavailable",
+                    "Not available with Default Classification",
+                  )
+            }
+            disabled={!canFixSamples}
+            onAction={() => startImprovement("samples")}
           />
         </div>
       </DialogContent>

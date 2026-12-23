@@ -15,6 +15,7 @@ import {
   pruneSelectedPredictors,
   recommendedAvailableIds,
   shouldAutoApplyRecommendation,
+  stepFourAfterSampleChange,
   streamPredictorOptimizer,
 } from "@/lib/predictorsApi";
 import { type CompositeKey, isViewOnly } from "@/lib/stepRules";
@@ -297,6 +298,8 @@ export interface MapGenerationContextType {
   setFurthestProgressIndex: Dispatch<SetStateAction<number>>;
   /** Satellite + cloud cover the current sample-quality score was computed on. */
   sampleQualityComposite: CompositeKey | null;
+  /** Puts step 4 back to how it is when first reached. */
+  resetStepFour: () => void;
   resetMapGenerationState: () => void;
   quickManualSampling: boolean;
   setQuickManualSampling: Dispatch<SetStateAction<boolean>>;
@@ -497,6 +500,7 @@ const DEFAULT_VALUE: MapGenerationContextType = {
   furthestProgressIndex: 0,
   setFurthestProgressIndex: () => {},
   sampleQualityComposite: null,
+  resetStepFour: () => {},
   resetMapGenerationState: () => {},
   quickManualSampling: false,
   setQuickManualSampling: () => {},
@@ -980,6 +984,26 @@ const MapGenerationContextContainer = (props: PropsWithChildren) => {
     DEFAULT_VALUE.isModelSettingsSet,
   );
 
+  // Every change to step 3's samples raises isTrainingDataChanged (points
+  // edited on the map, a file uploaded, samples cleared by a class change).
+  // Step 4's score was computed on the samples as they were, so it is
+  // dropped with its "Yes, continue" and step 4 asks for a new check.
+  useEffect(() => {
+    if (!isTrainingDataChanged) return;
+
+    // An answer still on its way belongs to the old samples too.
+    predictorSeparabilityRequest.current += 1;
+    setIsPredictorSeparabilityLoading(false);
+    setPredictorSeparabilityError("");
+
+    const next = stepFourAfterSampleChange({
+      check: predictorSeparability,
+      isQualityAccepted: isPredictorQualityAccepted,
+    });
+    setPredictorSeparability(next.check);
+    setIsPredictorQualityAccepted(next.isQualityAccepted);
+  }, [isTrainingDataChanged]);
+
   const [numberOfTrees, setNumberOfTrees] = useState<string>(
     DEFAULT_VALUE.numberOfTrees,
   );
@@ -1019,6 +1043,31 @@ const MapGenerationContextContainer = (props: PropsWithChildren) => {
       Math.max(furthest, progressPanelIndex),
     );
   }, [progressPanelIndex]);
+
+  // Step 4 as it is when first reached: nothing ticked, no score check and
+  // the default model settings. The predictor options stay, they follow
+  // step 1's satellite and period.
+  const resetStepFour = () => {
+    // An answer still on its way belongs to the step 4 being cleared.
+    predictorSeparabilityRequest.current += 1;
+    setPredictorSeparability(DEFAULT_VALUE.predictorSeparability);
+    setIsPredictorSeparabilityLoading(
+      DEFAULT_VALUE.isPredictorSeparabilityLoading,
+    );
+    setPredictorSeparabilityError(DEFAULT_VALUE.predictorSeparabilityError);
+
+    setSelectedPredictors(DEFAULT_VALUE.selectedPredictors);
+    setIsPredictorSelectionSet(DEFAULT_VALUE.isPredictorSelectionSet);
+    setIsReselectingPredictors(DEFAULT_VALUE.isReselectingPredictors);
+    setIsPredictorQualityAccepted(DEFAULT_VALUE.isPredictorQualityAccepted);
+    setIsModelSettingsSet(DEFAULT_VALUE.isModelSettingsSet);
+    setNumberOfTrees(DEFAULT_VALUE.numberOfTrees);
+    setNumberOfTreesError(DEFAULT_VALUE.numberOfTreesError);
+    setMinLeafPopulation(DEFAULT_VALUE.minLeafPopulation);
+    setMinLeafPopulationError(DEFAULT_VALUE.minLeafPopulationError);
+    setSplitRatio(DEFAULT_VALUE.splitRatio);
+    setIsLULCParamsChanged(DEFAULT_VALUE.isLULCParamsChanged);
+  };
 
   const resetMapGenerationState = () => {
     setProgressPanelIndex(DEFAULT_VALUE.progressPanelIndex);
@@ -1330,6 +1379,7 @@ const MapGenerationContextContainer = (props: PropsWithChildren) => {
     furthestProgressIndex,
     setFurthestProgressIndex,
     sampleQualityComposite,
+    resetStepFour,
     resetMapGenerationState,
     quickManualSampling,
     setQuickManualSampling,

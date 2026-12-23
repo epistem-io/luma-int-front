@@ -653,6 +653,21 @@ export const stepFourProgress = (input: {
 };
 
 /**
+ * Step 4's score check belongs to the samples it was made on. Once step 3's
+ * samples change, the check and its "Yes, continue" no longer stand, so the
+ * score card asks for a new check. The ticked predictors and the model
+ * settings are kept.
+ */
+export const stepFourAfterSampleChange = <
+  T extends {
+    check: PredictorSeparabilityResult | null;
+    isQualityAccepted: boolean;
+  },
+>(
+  state: T,
+): T => ({ ...state, check: null, isQualityAccepted: false });
+
+/**
  * A count tile's label ("Good > 1.8") as its name and its range, so the
  * tile can show the name alone. A label with no range, or with nothing
  * before it, stays whole.
