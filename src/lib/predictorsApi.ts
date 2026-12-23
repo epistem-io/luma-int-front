@@ -5,20 +5,22 @@ import {
   PREDICTOR_PREVIEW_URL,
   TRAINING_DATA_SEPARABILITY_URL,
 } from "@/constants";
+import type { FallbackText } from "./fallbackText";
 
 // Step 4's predictor options come from the backend, which knows what the
 // session's satellite and period support (GET /luma/predictor/available).
 
 // Shown for a group whose translation key does not exist yet. Translations
 // are served by Tolgee, so a new group can reach the UI before its key does.
-export const PREDICTOR_GROUP_FALLBACK_LABELS: Record<string, string> = {
+export const PREDICTOR_GROUP_FALLBACK_LABELS: Record<string, FallbackText> = {
   vegetation: "Vegetation",
   waterHumidity: "Water & humidity",
   landBuiltUp: "Land & built-up",
   terrain: "Terrain",
   radar: "Radar",
   distance: "Distance & accessibility",
-  other: "Other",
+  // Tolgee has no name for this group, so it is written in both languages.
+  other: { en: "Other", id: "Lainnya" },
 };
 
 const errorMessageFrom = (body: unknown, status: number) => {

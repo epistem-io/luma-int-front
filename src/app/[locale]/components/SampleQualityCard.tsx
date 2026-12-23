@@ -260,8 +260,15 @@ export const SampleQualityResultCard = ({
   );
 };
 
+// The footnote's sentence in both languages. Tolgee has no key for it yet,
+// and the Indonesian screen must not fall back to the English one.
+const LOW_SAMPLE_NOTE = {
+  en: "Classes with fewer than 30 samples: {X}. Separability results for these classes may be unreliable.",
+  id: "Kelas dengan sampel kurang dari 30: {X}. Hasil keterpisahan untuk kelas-kelas ini mungkin kurang andal.",
+};
+
 // The footnote behind the asterisks: which classes are short of samples, and
-// what that means for every pair they are in. Nothing when no class is.
+// what that means for their results. Nothing when no class is.
 const LowSampleNote = ({
   result,
   className,
@@ -278,9 +285,11 @@ const LowSampleNote = ({
 
   return (
     <p className={cn("font-aptos text-text-icons-base-second", className)}>
+      {/* The mark that the class names in the pair list above carry. */}
+      {"* "}
       {translateOr(
-        "dataTraining.sampleQualityLowSamplesNote",
-        "* Fewer than 30 samples: {X}. Separability results for every pair with these classes may be unreliable.",
+        "dataTraining.sampleQualityLowSampleClassesNote",
+        LOW_SAMPLE_NOTE,
         { X: names.join(", ") },
       )}
     </p>

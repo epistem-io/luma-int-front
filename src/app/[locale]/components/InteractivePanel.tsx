@@ -582,10 +582,10 @@ export const InteractivePanel = ({ progressPanelHeight }: Props) => {
                   </div>
                   <p className="font-aptos text-sm font-regular leading-5 text-amber-700">
                     {improvementBanner === "samples"
-                      ? translateOr(
-                          "dataTraining.improvementModeCaption",
-                          "You're refining your map. Add or fix your sample points and re-check the score, then continue to Step 4 and generate your map again.",
-                        )
+                      ? translateOr("dataTraining.improvementModeCaption", {
+                          en: "You're refining your map. Add or fix your sample points and re-check the score, then continue to Step 4 and generate your map again.",
+                          id: "Anda sedang menyempurnakan peta Anda. Tambahkan atau perbaiki titik sampel dan periksa kembali skornya, lalu lanjutkan ke Langkah 4 dan buat peta Anda kembali.",
+                        })
                       : t("lulcParams.improvementModeCaption")}
                   </p>
                 </div>

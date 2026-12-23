@@ -614,7 +614,7 @@
       "sampleQualityLowSamples": "Classes with very few valid pixels:",
       "sampleQualityLowSampleItem": "{X} ({Y} pixels)",
       "sampleQualityLowSamplesCaption": "With this few pixels, the separability values for these classes may be unreliable.",
-      "sampleQualityLowSamplesNote": "* Fewer than 30 samples: {X}. Separability results for every pair with these classes may be unreliable.",
+      "sampleQualityLowSampleClassesNote": "Classes with fewer than 30 samples: {X}. Separability results for these classes may be unreliable.",
       "sampleScoreNeedsTwoClasses": "The separability analysis cannot run with sample data for only one class. Add samples for at least two classes to check your score.",
       "sampleQualityProblemPairs": "Class pairs with low separability:",
       "sampleQualityPair": "Class {X} and Class {Y}",
@@ -672,7 +672,8 @@
         "vegetation": "Vegetation",
         "waterHumidity": "Water & humidity",
         "radar": "Radar",
-        "distance": "Distance & accessibility"
+        "distance": "Distance & accessibility",
+        "other": "Other"
       },
       "predictorsLoading": "Checking which predictors are available…",
       "predictorsLoadFailed": "The predictor list could not be loaded.",
@@ -680,8 +681,7 @@
       "predictorUploadTitle": "Upload Predictor",
       "quality": {
         "title": "Predictor selection quality",
-        "note": "Change your predictors and re-check as often as you like to improve the score. Classification Model Training settings don't affect this score.",
-        "silhouetteNote": "This is a silhouette score (-1 to 1). It is stricter than the score in Step 3, so a good score there can be lower here.",
+        "note": "Change your predictors and re-check as often as you like to improve the score. Classification Model Training settings do not affect this score. It is a silhouette score (-1 to 1) and is stricter than the score in Step 3, so a good score here may be lower than the one in Step 3.",
         "silhouetteScore": "Silhouette score",
         "overviewTitle": "Training Data Quality Overview",
         "withoutPredictor": "Without Predictor",

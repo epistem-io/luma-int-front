@@ -614,7 +614,7 @@
       "sampleQualityLowSamples": "Kelas dengan piksel valid sangat sedikit:",
       "sampleQualityLowSampleItem": "{X} ({Y} piksel)",
       "sampleQualityLowSamplesCaption": "Dengan piksel sesedikit ini, nilai keterpisahan kelas tersebut mungkin kurang dapat diandalkan.",
-      "sampleQualityLowSamplesNote": "* Kurang dari 30 sampel: {X}. Hasil keterpisahan semua pasangan yang melibatkan kelas ini mungkin kurang dapat diandalkan.",
+      "sampleQualityLowSampleClassesNote": "Kelas dengan sampel kurang dari 30: {X}. Hasil keterpisahan untuk kelas-kelas ini mungkin kurang andal.",
       "sampleScoreNeedsTwoClasses": "Analisis keterpisahan tidak dapat dijalankan jika data sampel hanya tersedia untuk satu kelas. Tambahkan sampel untuk minimal dua kelas agar skor dapat dicek.",
       "sampleQualityProblemPairs": "Kelas dengan keterpisahan rendah:",
       "sampleQualityPair": "Kelas {X} dan Kelas {Y}",
@@ -672,7 +672,8 @@
         "vegetation": "Vegetasi",
         "waterHumidity": "Air & kelembapan",
         "radar": "Radar",
-        "distance": "Jarak & aksesibilitas"
+        "distance": "Jarak & aksesibilitas",
+        "other": "Lainnya"
       },
       "predictorsLoading": "Memeriksa prediktor yang tersedia…",
       "predictorsLoadFailed": "Daftar prediktor tidak dapat dimuat.",
@@ -680,8 +681,7 @@
       "predictorUploadTitle": "Unggah Prediktor",
       "quality": {
         "title": "Kualitas pemilihan prediktor",
-        "note": "Ubah prediktor Anda dan periksa ulang sesering yang Anda mau untuk meningkatkan skor. Pengaturan Pelatihan Model Klasifikasi tidak memengaruhi skor ini.",
-        "silhouetteNote": "Ini adalah skor silhouette (-1 hingga 1). Skor ini lebih ketat daripada skor di Langkah 3, sehingga skor yang baik di sana bisa lebih rendah di sini.",
+        "note": "Ubah prediktor dan periksa ulang sesering yang Anda inginkan untuk meningkatkan skor. Pengaturan Pelatihan Model Klasifikasi tidak memengaruhi skor ini. Skor ini adalah silhouette score (-1 hingga 1) dan lebih ketat daripada skor di Langkah 3, sehingga skor yang baik di sini bisa lebih rendah daripada skor di Langkah 3.",
         "silhouetteScore": "Skor silhouette",
         "overviewTitle": "Ringkasan Kualitas Data Sampel",
         "withoutPredictor": "Tanpa Prediktor",

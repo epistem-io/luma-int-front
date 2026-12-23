@@ -155,6 +155,15 @@ export const haveSamplesChanged = (
       item.id !== after[index].id || item.class_id !== after[index].class_id,
   );
 
+// Where a sample point can be changed from its popup on the map: only on the
+// screens whose way out saves the samples (the edit screen's Next and Check
+// Score; on-screen sampling returns to the edit screen). The popup still
+// opens on the step 3 summary and, over the hidden points, on later steps;
+// there it only shows the point, since nothing would save the change.
+export const canEditSamples = (stepKey: PANEL_COMPONENT_KEY): boolean =>
+  stepKey === PANEL_COMPONENT_KEY.DATA_TRAINING ||
+  stepKey === PANEL_COMPONENT_KEY.OSS;
+
 // Steps that are reached and still hold their data (step 2: confirmed
 // classes, step 3: samples, step 4: reached). The step bar shows filled
 // steps ahead of the user in their own colour.

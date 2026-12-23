@@ -270,10 +270,10 @@ export const DataTrainingScoreBanner = () => {
         <div className="flex flex-row items-start gap-x-2 bg-warning-50 px-4 py-3">
           <AlertCircleIcon className="mt-0.5 size-4 shrink-0 text-warning-700" />
           <p className="font-aptos text-sm font-regular leading-5 text-warning-700">
-            {translateOr(
-              "dataTraining.sampleScoreNeedsTwoClasses",
-              "The separability analysis cannot run with sample data for only one class. Add samples for at least two classes to check your score.",
-            )}
+            {translateOr("dataTraining.sampleScoreNeedsTwoClasses", {
+              en: "The separability analysis cannot run with sample data for only one class. Add samples for at least two classes to check your score.",
+              id: "Analisis keterpisahan tidak dapat dijalankan jika data sampel hanya tersedia untuk satu kelas. Tambahkan sampel untuk minimal dua kelas agar skor dapat dicek.",
+            })}
           </p>
         </div>
       )}
