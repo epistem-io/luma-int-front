@@ -1,4 +1,5 @@
 import { AREA_SCOPING_TYPE, PANEL_COMPONENT_KEY } from "@/constants";
+import type { SampleSet, SampleSets } from "./changeSamples";
 import { MAP_PROGRESS_INDEX } from "./stepRules";
 import type { Workflow } from "./workflow";
 
@@ -22,6 +23,17 @@ export interface CheckpointUploadedFile {
   name: string;
   size: number;
 }
+
+/** Identify Change: one map's sample data (step 3). */
+export interface CheckpointSampleSet {
+  method: "oss" | "upload";
+  /** Stored on the server. False = points placed but not saved yet. */
+  saved: boolean;
+  markers: CheckpointMarker[];
+  uploadedFiles: CheckpointUploadedFile[];
+}
+
+export type CheckpointSampleSets = Record<1 | 2, CheckpointSampleSet>;
 
 /** Identify Change: the later period's own step-1 settings. */
 export interface CheckpointMap2 {
@@ -99,6 +111,8 @@ export interface SessionCheckpoint {
     uploadedFiles: CheckpointUploadedFile[];
     sampleQualityConfirmed: boolean;
   };
+  /** Identify Change only, instead of `training`: each map's samples. */
+  trainingByMap?: CheckpointSampleSets;
   params?: {
     selectedPredictors: string[];
     numberOfTrees: string;
@@ -148,6 +162,8 @@ export interface CheckpointInputs {
   uploadedFiles: CheckpointUploadedFile[];
   isTrainingDataChanged: boolean;
   sampleQualityConfirmed: boolean;
+  /** Each map's samples; only read when workflow is "change". */
+  sampleSets?: CheckpointSampleSets | null;
   selectedPredictors: string[];
   numberOfTrees: string;
   minLeafPopulation: string;
@@ -170,9 +186,74 @@ export const isStep1Recorded = (i: CheckpointInputs): boolean =>
 export const isStep2Recorded = (i: CheckpointInputs): boolean =>
   i.lucQuickPhase === "confirmed" || i.lucDefaultConfirmed;
 
-export const isStep3Recorded = (i: CheckpointInputs): boolean =>
-  !i.isTrainingDataChanged &&
-  (i.markerArray.length > 0 || i.uploadedFiles.length > 0);
+const hasSampleSetData = (set: CheckpointSampleSet): boolean =>
+  set.markers.length > 0 || set.uploadedFiles.length > 0;
+
+// Identify Change records step 3 once both maps have stored samples.
+export const isStep3Recorded = (i: CheckpointInputs): boolean => {
+  if (i.workflow === "change") {
+    const sets = i.sampleSets;
+    return (
+      !!sets &&
+      ([1, 2] as const).every(
+        (mapIndex) => sets[mapIndex].saved && sets[mapIndex].markers.length > 0,
+      )
+    );
+  }
+  return (
+    !i.isTrainingDataChanged &&
+    (i.markerArray.length > 0 || i.uploadedFiles.length > 0)
+  );
+};
+
+const toCheckpointSampleSet = (set: SampleSet): CheckpointSampleSet => ({
+  method: set.activeTab,
+  saved: set.isSaved,
+  markers: set.markers.map(
+    ({ coordinates, id, name, class_id, class_color, source }) => ({
+      coordinates,
+      id,
+      name,
+      class_id,
+      class_color,
+      source,
+    }),
+  ),
+  uploadedFiles: set.uploadedFiles.map((file) => ({
+    name: file.filename || file.file.name,
+    size: file.filesize || file.file.size,
+  })),
+});
+
+export const toCheckpointSampleSets = (
+  sets: SampleSets,
+): CheckpointSampleSets => ({
+  1: toCheckpointSampleSet(sets[1]),
+  2: toCheckpointSampleSet(sets[2]),
+});
+
+// The score is not kept: it is checked again after a restore.
+const fromCheckpointSampleSet = (set: CheckpointSampleSet): SampleSet => ({
+  markers: set.markers.map((marker) => ({ ...marker })),
+  uploadedFiles: set.uploadedFiles.map((file) => ({
+    file: new File([], file.name),
+    filename: file.name,
+    filesize: file.size,
+    training_data: [],
+  })),
+  activeTab: set.method,
+  isSaved: set.saved,
+  quality: null,
+  qualityError: "",
+  qualityComposite: null,
+});
+
+export const fromCheckpointSampleSets = (
+  sets: CheckpointSampleSets,
+): SampleSets => ({
+  1: fromCheckpointSampleSet(sets[1]),
+  2: fromCheckpointSampleSet(sets[2]),
+});
 
 // Progress reaches the map index only after step 4's parameters were
 // submitted, so browsing earlier steps from Your Map still counts.
@@ -198,13 +279,19 @@ export function computeLastStepWithData(
 // transient map interactions); fall back to their parent panel.
 export function toResumePanel(
   stepKey: PANEL_COMPONENT_KEY,
+  workflow: Workflow = "generate",
 ): PANEL_COMPONENT_KEY {
   switch (stepKey) {
     case PANEL_COMPONENT_KEY.NULL:
     case PANEL_COMPONENT_KEY.AREA_SCOPING:
       return PANEL_COMPONENT_KEY.BASIC_INFORMATION;
     case PANEL_COMPONENT_KEY.OSS:
-      return PANEL_COMPONENT_KEY.DATA_TRAINING;
+    case PANEL_COMPONENT_KEY.DATA_TRAINING:
+      // Identify Change resumes step 3 on "your maps": which map's editor
+      // was open is not kept.
+      return workflow === "change"
+        ? PANEL_COMPONENT_KEY.DATA_TRAINING_SUMMARY
+        : PANEL_COMPONENT_KEY.DATA_TRAINING;
     default:
       return stepKey;
   }
@@ -288,7 +375,7 @@ export function buildCheckpoint(
     owner: i.owner,
     sessionId: i.sessionId,
     lastStepWithData: lastStep,
-    stepKey: toResumePanel(i.stepKey),
+    stepKey: toResumePanel(i.stepKey, i.workflow),
     progressPanelIndex: i.progressPanelIndex,
     furthestProgressIndex: i.furthestProgressIndex,
     basicInfo: {
@@ -330,7 +417,15 @@ export function buildCheckpoint(
     };
   }
 
-  if (i.markerArray.length > 0 || i.uploadedFiles.length > 0) {
+  if (i.workflow === "change") {
+    // Each map has its own samples; the single `training` block is not used.
+    if (
+      i.sampleSets &&
+      (hasSampleSetData(i.sampleSets[1]) || hasSampleSetData(i.sampleSets[2]))
+    ) {
+      checkpoint.trainingByMap = i.sampleSets;
+    }
+  } else if (i.markerArray.length > 0 || i.uploadedFiles.length > 0) {
     checkpoint.training = {
       method: i.dataTrainingActiveTab === "oss" ? "oss" : "upload",
       confirmed: isStep3Recorded(i),

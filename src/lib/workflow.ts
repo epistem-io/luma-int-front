@@ -17,9 +17,9 @@ export const workflowFromPathname = (pathname: string): Workflow => {
 export const workflowPath = (workflow: Workflow): "/" | "/identify-change" =>
   workflow === "change" ? IDENTIFY_CHANGE_PATH : "/";
 
-// Identify Change is built up to step 2 (classes): steps 3 and 4 still work
-// on one map, so that page stops there for now.
-export const CHANGE_LAST_STEP = 2;
+// Identify Change is built up to step 3 (samples, one set per map): step 4
+// still works on one map, so that page stops there for now.
+export const CHANGE_LAST_STEP = 3;
 
 /** Whether a page offers a wizard step (1 = basic info … 4 = parameters). */
 export const isStepAvailable = (workflow: Workflow, step: number): boolean =>

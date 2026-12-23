@@ -5,6 +5,7 @@ import {
   PANEL_COMPONENT_KEY,
   POINTING_TYPE,
 } from "@/constants";
+import { emptySampleSets } from "@/lib/changeSamples";
 
 interface InteractivePanelFlowHelperParams {
   mapContext: MapContextType;
@@ -107,6 +108,13 @@ export const resetSampleData = ({
   mapContext.setMarkerArray([]);
   mapContext.markerVectorSource?.clear();
   mapContext.setMarkerLayerVisibilityArray([]);
+
+  // Identify Change: both maps' samples, and the editor if it was open.
+  mapGenerationContext.setSampleSets(emptySampleSets());
+  mapGenerationContext.setActiveSampleMap(null);
+  mapGenerationContext.setSampleQualityLoadingMaps([]);
+  mapContext.showSamplePair(null);
+  mapContext.setSoloMap(null);
 
   mapGenerationContext.setSampleQuality(null);
   mapGenerationContext.setSampleQualityError("");

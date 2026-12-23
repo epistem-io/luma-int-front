@@ -109,6 +109,8 @@ interface LUCUpdateRes extends ErrorableResponse {
       type: string;
     };
   }[];
+  /** Identify Change only: Map 2's samples, same shape as training_data. */
+  training_data_2?: LUCUpdateRes["training_data"];
   training_data_summary: {
     class_color: string;
     class_id: number;

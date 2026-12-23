@@ -994,6 +994,7 @@
       "timePeriodDescription": "Tetapkan jangka waktu untuk setiap peta. Peta 1 adalah periode yang lebih awal dan Peta 2 adalah periode yang lebih akhir. Luma membandingkan keduanya untuk menunjukkan apa yang berubah.",
       "setTimePeriodBoth": "Tetapkan jangka waktu untuk kedua peta",
       "periodOrderError": "Peta 2 harus dimulai setelah Peta 1 berakhir.",
+      "periodFollowsMap1": "{map2} memakai interval waktu yang sama dengan {map1} dan harus lebih akhir daripada {map1}.",
       "satelliteDescription": "Pilih citra satelit dan batas maksimum area berawan untuk setiap peta. Luma telah mengisi pengaturan yang disarankan untuk setiap tahun, dan Anda dapat mengubahnya bila perlu.",
       "sameFamilyHint": "Kedua peta harus menggunakan jenis satelit yang sama. Jika Peta 1 menggunakan Landsat, Peta 2 tidak dapat menggunakan Sentinel-2, dan sebaliknya. Hal ini mencegah perbedaan antarsatelit terbaca sebagai perubahan lahan.",
       "useMap1Settings": "Gunakan pengaturan Peta 1 untuk Peta 2",
@@ -1002,7 +1003,28 @@
       "classesDescription": "Pilih kelas penggunaan dan tutupan lahan yang akan dipetakan. Kelas yang sama digunakan untuk Peta 1 dan Peta 2, sehingga setiap wilayah dapat dibandingkan.",
       "defaultOnly100Hint": "Klasifikasi Bawaan hanya tersedia jika kedua peta menggunakan resolusi 100 m × 100 m.",
       "dividerLabel": "Geser untuk membandingkan Peta 1 dan Peta 2",
-      "step3ComingNext": "Sampel untuk dua peta akan segera hadir."
+      "step3ComingNext": "Sampel untuk dua peta akan segera hadir.",
+      "samplesDescription": "Setiap peta memerlukan data sampelnya sendiri, yang diambil pada citra peta tersebut. Luma memeriksa kualitas sampel sebuah peta segera setelah sampelnya masuk.",
+      "samplesDescriptionDefault": "Luma telah menempatkan sampel referensi untuk kedua peta. Sampel tersebut digunakan apa adanya untuk mengklasifikasi setiap peta.",
+      "sampleEditorDescription": "Unggah data sampel atau tambahkan titik pada peta untuk {map} ({period}). Sampel ini hanya digunakan untuk peta ini.",
+      "yourMaps": "Peta Anda",
+      "samplesSaved": "Sampel tersimpan",
+      "noSamplesYet": "Belum ada sampel",
+      "samplesNotSaved": "{points} belum disimpan",
+      "addSamples": "Tambah sampel",
+      "continueSampling": "Lanjutkan pengambilan sampel",
+      "samplesNeededFor": "{map} masih memerlukan sampel sebelum Anda dapat melanjutkan.",
+      "samplesNeededBoth": "Kedua peta memerlukan sampel sebelum Anda dapat melanjutkan. Mulai dari peta mana pun.",
+      "saveAndBack": "Simpan & kembali ke peta Anda",
+      "backToMaps": "Kembali ke peta Anda",
+      "unclassifiedPoints": "Beri kelas pada setiap titik sebelum menyimpan.",
+      "clearMapSamples": "Menyimpan sekarang akan menghapus semua sampel {map}.",
+      "discardSamplesTitle": "Buang perubahan pada {map}?",
+      "discardSamplesDescription": "Sampel yang Anda tambahkan atau ubah untuk {map} sejak terakhir disimpan akan hilang.",
+      "discardSamplesConfirm": "Buang perubahan",
+      "keepEditing": "Lanjutkan mengedit",
+      "scoreNeedsTwoClassesForMap": "Analisis keterpisahan dimulai setelah {map} memiliki sampel untuk minimal dua kelas.",
+      "step4ComingNext": "Klasifikasi untuk dua peta akan segera hadir."
     }
   }
 }

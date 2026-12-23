@@ -33,6 +33,7 @@ import {
 } from "@/components/ui/select";
 import { LUCClassTable } from "./LUCClassTable";
 import { SampleQualityCard } from "./SampleQualityCard";
+import { SampleScoreBanner } from "./SampleScoreBanner";
 import { useStepNavigation } from "./useStepNavigation";
 import { useTranslateOr } from "./useTranslateOr";
 import {
@@ -46,7 +47,6 @@ import {
 import {
   AlertCircleIcon,
   ArrowRight,
-  BadgeCheck,
   ChevronDown,
   ChevronLeft,
   DownloadIcon,
@@ -68,14 +68,10 @@ import { Point } from "ol/geom";
 import Style from "ol/style/Style";
 import Icon from "ol/style/Icon";
 import { downloadTrainingSamplesShapefile } from "@/utils/downloadTrainingSamples";
-
-// The separability analysis compares classes in pairs, so it needs sample
-// points in at least two of them. Points not yet given a class (-1) are not
-// counted.
-const sampledClassCount = (markers: { class_id: number }[]) =>
-  new Set(
-    markers.map((item) => item.class_id).filter((classId) => classId !== -1),
-  ).size;
+import { sampledClassCount } from "@/lib/changeSamples";
+import { useWorkflow } from "@/contexts/workflowContext";
+import { ChangeEditorScore } from "./change/ChangeSamples";
+import { useChangeSamples } from "./change/useChangeSamples";
 
 // Score banner pinned at the panel level: InteractivePanel renders this under
 // the step description, outside the scroll area, so Check Score never
@@ -190,94 +186,31 @@ export const DataTrainingScoreBanner = () => {
   if (!canSampleManually) return null;
 
   return (
-    <div className="rounded-[12px] overflow-hidden border border-neutral-400">
-      <div
-        className={cn(
-          "relative bg-[#313131]",
-          hasQualityContent ? "min-h-[56px]" : "min-h-[120px]",
-        )}
-      >
-        {/* Decorative artwork as background: hugs the card's bottom-right
-            corner (the SVG is pre-cropped at 232x84 with the art bleeding
-            off its bottom). */}
-        {/* Full header uses the tall artwork; the compact (result) header
-            uses a wide, short crop of the same art so it fills the single
-            row without being scaled down. */}
-        {hasQualityContent ? (
-          <Image
-            src="/images/banner-generate-compact.svg"
-            alt=""
-            width={232}
-            height={56}
-            unoptimized
-            className="pointer-events-none select-none absolute top-0 right-0 z-0 h-full w-auto"
-          />
-        ) : (
-          <Image
-            src="/images/banner-generate.svg"
-            alt=""
-            width={232}
-            height={84}
-            unoptimized
-            className="pointer-events-none select-none absolute bottom-0 right-0 z-0 w-[232px] h-auto"
-          />
-        )}
-        <div
-          className={cn(
-            "relative z-10 p-4 max-w-[calc(100%-150px)]",
-            hasQualityContent ? "py-3.5" : "space-y-1.5",
-          )}
-        >
-          <div className="flex flex-row items-center gap-x-2">
-            <BadgeCheck className="size-5 shrink-0 text-white" />
-            <p className="font-aptos text-lg font-bold leading-6 text-white">
-              {t("dataTraining.sampleScoreTitle")}
-            </p>
-          </div>
-          {!hasQualityContent && (
-            <p className="font-aptos text-sm font-regular leading-5 text-neutral-400">
-              {sampleQualityGenerated
-                ? t("dataTraining.sampleScoreRegenCaption")
-                : t("dataTraining.sampleScoreCaption")}
-            </p>
-          )}
-        </div>
-        <Button
-          variant="ghost"
-          className={cn(
-            // Same look/hover as the secondary button variant (light pink,
-            // slightly brighter on hover) instead of going grey.
-            "absolute z-10 right-3 h-8 px-4 rounded-[8px] bg-primary-pink-hover text-primary-red-pink-normal font-bold hover:bg-primary-red-pink-light-hover hover:text-primary-red-pink-normal hover:brightness-105 transition-all duration-200",
-            hasQualityContent ? "top-3" : "bottom-3",
-            "disabled:opacity-100 disabled:bg-neutral-200 disabled:text-neutral-500",
-          )}
-          disabled={isScoreButtonDisabled}
-          onClick={onConfirmSampleData}
-        >
-          {isUpdatingTrainingData || isSampleQualityLoading ? (
-            <span className="loader sm"></span>
-          ) : (
-            <>
-              {sampleQualityGenerated
-                ? t("dataTraining.recheckScore")
-                : t("dataTraining.checkScore")}
-            </>
-          )}
-        </Button>
-      </div>
-
-      {needsSecondClass && (
-        <div className="flex flex-row items-start gap-x-2 bg-warning-50 px-4 py-3">
-          <AlertCircleIcon className="mt-0.5 size-4 shrink-0 text-warning-700" />
-          <p className="font-aptos text-sm font-regular leading-5 text-warning-700">
-            {translateOr(
+    <SampleScoreBanner
+      title={t("dataTraining.sampleScoreTitle")}
+      caption={
+        sampleQualityGenerated
+          ? t("dataTraining.sampleScoreRegenCaption")
+          : t("dataTraining.sampleScoreCaption")
+      }
+      buttonLabel={
+        sampleQualityGenerated
+          ? t("dataTraining.recheckScore")
+          : t("dataTraining.checkScore")
+      }
+      onClick={onConfirmSampleData}
+      disabled={isScoreButtonDisabled}
+      isBusy={isUpdatingTrainingData || isSampleQualityLoading}
+      compact={hasQualityContent}
+      warning={
+        needsSecondClass
+          ? translateOr(
               "dataTraining.sampleScoreNeedsTwoClasses",
               "The separability analysis cannot run with sample data for only one class. Add samples for at least two classes to check your score.",
-            )}
-          </p>
-        </div>
-      )}
-    </div>
+            )
+          : undefined
+      }
+    />
   );
 };
 
@@ -330,6 +263,10 @@ export const DataTrainingComponent = () => {
   } = useContext(MapGenerationContext);
 
   const t = useTranslations("InteractivePanel");
+
+  // Identify Change edits one map's samples here; see useChangeSamples.
+  const isChange = useWorkflow() === "change";
+  const { storeOnSamplingEnd } = useChangeSamples();
 
   const [fileEnter, setFileEnter] = useState(false);
   // The summary starts (and stays) expanded — a separability result no
@@ -447,15 +384,13 @@ export const DataTrainingComponent = () => {
           id: crypto.randomUUID(),
         }));
 
-        setUploadedFilesArray((prev) => [
-          ...prev,
-          {
-            file: fileObj.file,
-            filename: fileObj.filename,
-            filesize: fileObj.filesize,
-            training_data,
-          },
-        ]);
+        const uploadedFile = {
+          file: fileObj.file,
+          filename: fileObj.filename,
+          filesize: fileObj.filesize,
+          training_data,
+        };
+        setUploadedFilesArray((prev) => [...prev, uploadedFile]);
 
         const tempMarkerArray = [
           ...markerArray,
@@ -505,6 +440,16 @@ export const DataTrainingComponent = () => {
         // parsed points are posted and the separability analysis is run
         // on demand from the score banner's Check Score button
         // (onConfirmSampleData), not automatically after upload.
+        //
+        // Identify Change has no such button: a finished upload stores this
+        // map's points, and its analysis then starts by itself.
+        if (isChange) {
+          void storeOnSamplingEnd({
+            markers: tempMarkerWithFeature,
+            uploadedFiles: [...uploadedFilesArray, uploadedFile],
+            activeTab: "upload",
+          });
+        }
 
         setTrainingFile(null);
         setTrainingFilename("");
@@ -638,7 +583,8 @@ export const DataTrainingComponent = () => {
         {/* Score banner: rendered by InteractivePanel under the step
             description (DataTrainingScoreBanner), pinned above this
             scroll area. Its result is the first thing in the area. */}
-        {canSampleManually && hasQualityContent && (
+        {isChange && <ChangeEditorScore />}
+        {!isChange && canSampleManually && hasQualityContent && (
           <div
             ref={scoreResultRef}
             className="rounded-[12px] border border-neutral-400 bg-white px-4 pt-4 pb-5"

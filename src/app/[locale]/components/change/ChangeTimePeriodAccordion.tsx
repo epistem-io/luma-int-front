@@ -18,6 +18,12 @@ import { MapGenerationContext } from "@/contexts/mapGenerationContext";
 import type { TFunction } from "@/i18n/types";
 import {
   isPeriodOrderValid,
+  MAP1_MAX_DATE,
+  MAP1_MAX_YEAR,
+  map2FollowingMap1,
+  map2MinDate,
+  map2MinYear,
+  type PeriodDraft,
   periodBounds,
   periodLabel,
 } from "@/lib/changeRules";
@@ -53,6 +59,13 @@ import {
 } from "./PeriodFields";
 import { useMapNames } from "./useMapNames";
 
+const PERIOD_KEYS = [
+  "temporal_coverage",
+  "scoping_unit",
+  "start_date",
+  "end_date",
+] as const satisfies readonly (keyof PeriodDraft)[];
+
 const periodSchema = z.object({
   temporal_coverage: z.string(),
   scoping_unit: z.string(),
@@ -85,7 +98,8 @@ const toFormValues = (
 };
 
 // Identify Change's time period: one period per map, set together. Map 1 is
-// the earlier one, so Map 2 has to start after Map 1 ends.
+// the earlier one and decides the interval; Map 2 uses the same interval and
+// has to start after Map 1 ends.
 export const ChangeTimePeriodAccordion = () => {
   const mapContext = useContext(MapContext);
   const mapGenerationContext = useContext(MapGenerationContext);
@@ -250,6 +264,27 @@ export const ChangeTimePeriodAccordion = () => {
     temporalCoverageUnit2,
   ]);
 
+  // Map 2 follows Map 1: the same interval, and no year or date that is not
+  // later than Map 1's. Whatever Map 1 has caught up with is cleared.
+  const { map1: draft1, map2: draft2 } = drafts;
+  useEffect(() => {
+    const followed = map2FollowingMap1(draft1, draft2);
+    PERIOD_KEYS.forEach((key) => {
+      if (followed[key] !== draft2[key]) {
+        form.setValue(`map2.${key}`, followed[key]);
+      }
+    });
+  }, [
+    draft1.temporal_coverage,
+    draft1.scoping_unit,
+    draft1.start_date,
+    draft1.end_date,
+    draft2.temporal_coverage,
+    draft2.scoping_unit,
+    draft2.start_date,
+    draft2.end_date,
+  ]);
+
   // Clear whichever branch (year or dates) a map is not using.
   const coverage1 = drafts.map1.temporal_coverage;
   const coverage2 = drafts.map2.temporal_coverage;
@@ -340,19 +375,33 @@ export const ChangeTimePeriodAccordion = () => {
                   },
                 ]}
               />
-              <p className="font-aptos text-[15px] font-regular leading-4.5 text-text-icons-base-main">
-                {t("timePeriod.temporalResolution")}
-              </p>
+              <div className="space-y-1">
+                <p className="font-aptos text-[15px] font-regular leading-4.5 text-text-icons-base-main">
+                  {t("timePeriod.temporalResolution")}
+                </p>
+                <p className="font-aptos text-sm font-regular leading-4.5 text-text-icons-base-second">
+                  {translateOr(
+                    "change.periodFollowsMap1",
+                    "{map2} uses the same time interval as {map1} and has to be later than {map1}.",
+                    { map1: names.map1, map2: names.map2 },
+                  )}
+                </p>
+              </div>
               <div className="grid grid-cols-2 items-start gap-x-4">
                 <PeriodFields
                   control={form.control}
                   prefix="map1"
                   mapName={names.map1}
+                  maxYear={MAP1_MAX_YEAR}
+                  maxDate={MAP1_MAX_DATE}
                 />
                 <PeriodFields
                   control={form.control}
                   prefix="map2"
                   mapName={names.map2}
+                  isIntervalLocked
+                  minYear={map2MinYear(draft1)}
+                  minDate={map2MinDate(draft1)}
                 />
               </div>
               {wasOrderRefused && isOrderWrong && (

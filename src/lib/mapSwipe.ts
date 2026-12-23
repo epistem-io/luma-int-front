@@ -2,7 +2,7 @@
 // draggable divider and Map 2's right of it.
 import { getRenderPixel } from "ol/render";
 import type RenderEvent from "ol/render/Event";
-import type TileLayer from "ol/layer/Tile";
+import type Layer from "ol/layer/Layer";
 
 // The divider stays a little inside the map so its handle can always be
 // grabbed.
@@ -78,7 +78,7 @@ const is2dContext = (
 // every frame, so moving the divider only needs the map to render again.
 // Returns the function that removes the clip.
 export const attachSwipeClip = (
-  layer: TileLayer,
+  layer: Layer,
   side: SwipeSide,
   getRatio: () => number,
 ): (() => void) => {

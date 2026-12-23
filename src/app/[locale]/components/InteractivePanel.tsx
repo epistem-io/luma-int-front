@@ -56,6 +56,13 @@ import {
   ChangeBasicInformationSummaryComponent,
   ChangeBasicInformationSummaryFooter,
 } from "./change/ChangeBasicInformationSummary";
+import {
+  ChangeSampleAutoScore,
+  ChangeSampleEditorFooter,
+  ChangeSamplesComponent,
+  ChangeSamplesFooter,
+  useChangeSampleEditorTexts,
+} from "./change/ChangeSamples";
 import { panelWidthClass } from "@/lib/panelWidth";
 import { PANEL_COMPONENT_KEY } from "@/constants";
 import {
@@ -200,6 +207,7 @@ export const InteractivePanel = ({ progressPanelHeight }: Props) => {
     LUCfile,
     isImprovementMode,
     isGenerationError,
+    activeSampleMap,
   } = useContext(MapGenerationContext);
 
   // Only the Own Classification flow guards back-navigation with the
@@ -231,8 +239,37 @@ export const InteractivePanel = ({ progressPanelHeight }: Props) => {
   );
   const { map1And2: bothMapsName } = useMapNames();
 
+  // Identify Change, step 3: "your maps" (both maps' samples) and, from
+  // there, one map's editor. Without a map open the editor's panel shows
+  // "your maps" too, so no path can land in an editor that holds no map.
+  const isChangeSamplesStep =
+    workflow === "change" &&
+    (stepKey === PANEL_COMPONENT_KEY.DATA_TRAINING_SUMMARY ||
+      stepKey === PANEL_COMPONENT_KEY.DATA_TRAINING ||
+      stepKey === PANEL_COMPONENT_KEY.OSS);
+  const changeSamplesDescription = selectedDefault
+    ? translateOr(
+        "change.samplesDescriptionDefault",
+        "Luma has placed reference samples for both maps. They are used as they are to classify each map.",
+      )
+    : translateOr(
+        "change.samplesDescription",
+        "Each map needs its own sample data, taken on that map's imagery. Luma checks a map's sample quality as soon as its samples are in.",
+      );
+  const { mapName: sampleMapName, description: sampleEditorDescription } =
+    useChangeSampleEditorTexts();
+
   const PANEL_COMPONENT_ARRAY: Record<PANEL_COMPONENT_KEY, PanelComponent> =
     useMemo(() => {
+      // Identify Change, step 3: both maps and their samples.
+      const changeMapsPanel: PanelComponent = {
+        component: <ChangeSamplesComponent />,
+        footer: <ChangeSamplesFooter />,
+        title: t("dataTraining.dataTrainingTitle"),
+        subtitle: changeSamplesDescription,
+        titleTag: bothMapsName,
+      };
+
       return {
         [PANEL_COMPONENT_KEY.NULL]: {
           component: <div>Error</div>,
@@ -312,31 +349,49 @@ export const InteractivePanel = ({ progressPanelHeight }: Props) => {
               }
             : undefined,
         },
-        [PANEL_COMPONENT_KEY.DATA_TRAINING]: {
-          component: <DataTrainingComponent />,
-          footer: <DataTrainingFooter />,
-          title: t("dataTraining.dataTrainingTitle"),
-          subtitle: selectedCustom
-            ? t("dataTraining.dataTrainingDescriptionOWNCLASS")
-            : selectedDefault
-              ? t("dataTraining.dataTrainingDescriptionDEFAULTCLASS")
-              : "Error",
-        },
-        [PANEL_COMPONENT_KEY.DATA_TRAINING_SUMMARY]: {
-          component: <DataTrainingSummaryComponent />,
-          footer: <DataTrainingSummaryFooter />,
-          title: t("dataTraining.dataTrainingTitle"),
-          subtitle: selectedCustom
-            ? t("dataTraining.dataTrainingDescriptionOWNCLASS")
-            : selectedDefault
-              ? t("dataTraining.dataTrainingDescriptionDEFAULTCLASS")
-              : "Error",
-        },
+        [PANEL_COMPONENT_KEY.DATA_TRAINING]:
+          workflow === "change"
+            ? activeSampleMap === null
+              ? changeMapsPanel
+              : {
+                  // One map's samples, in the editor Generate Map uses.
+                  component: <DataTrainingComponent />,
+                  footer: <ChangeSampleEditorFooter />,
+                  title: t("dataTraining.dataTrainingTitle"),
+                  subtitle: sampleEditorDescription,
+                  titleTag: sampleMapName,
+                }
+            : {
+                component: <DataTrainingComponent />,
+                footer: <DataTrainingFooter />,
+                title: t("dataTraining.dataTrainingTitle"),
+                subtitle: selectedCustom
+                  ? t("dataTraining.dataTrainingDescriptionOWNCLASS")
+                  : selectedDefault
+                    ? t("dataTraining.dataTrainingDescriptionDEFAULTCLASS")
+                    : "Error",
+              },
+        [PANEL_COMPONENT_KEY.DATA_TRAINING_SUMMARY]:
+          workflow === "change"
+            ? changeMapsPanel
+            : {
+                component: <DataTrainingSummaryComponent />,
+                footer: <DataTrainingSummaryFooter />,
+                title: t("dataTraining.dataTrainingTitle"),
+                subtitle: selectedCustom
+                  ? t("dataTraining.dataTrainingDescriptionOWNCLASS")
+                  : selectedDefault
+                    ? t("dataTraining.dataTrainingDescriptionDEFAULTCLASS")
+                    : "Error",
+              },
         [PANEL_COMPONENT_KEY.OSS]: {
           component: <OSSComponent />,
           footer: <OSSFooter />,
           title: t("dataTraining.onScreenSamplingPanel"),
           subtitle: t("dataTraining.onScreenSamplingPanelDescription"),
+          // Identify Change: the map the points are being placed on.
+          titleTag:
+            workflow === "change" && sampleMapName ? sampleMapName : undefined,
           onClickBackCallback: () => {
             // removeMarkerCursor()
             setStepKey(PANEL_COMPONENT_KEY.DATA_TRAINING);
@@ -370,6 +425,10 @@ export const InteractivePanel = ({ progressPanelHeight }: Props) => {
       workflow,
       changeClassesDescription,
       bothMapsName,
+      activeSampleMap,
+      changeSamplesDescription,
+      sampleEditorDescription,
+      sampleMapName,
     ]);
 
   const [isOpen, setIsOpen] = useState(true);
@@ -486,6 +545,9 @@ export const InteractivePanel = ({ progressPanelHeight }: Props) => {
 
   return (
     <>
+      {/* Identify Change has no Check Score banner: each map's analysis
+          starts by itself while step 3 is open, panel collapsed or not. */}
+      {isChangeSamplesStep && <ChangeSampleAutoScore />}
       <DefineLUCLeaveDialog
         open={isLucLeaveDialogOpen}
         onOpenChange={setIsLucLeaveDialogOpen}
@@ -512,8 +574,13 @@ export const InteractivePanel = ({ progressPanelHeight }: Props) => {
             className={cn(
               "w-full",
               // With a tag the title starts at the left, as in the design,
-              // and keeps clear of the tag and the collapse button.
-              interactiveComponent.titleTag ? "pr-36" : "px-10",
+              // and keeps clear of the tag and the collapse button (and of
+              // the back button, where the panel has one).
+              interactiveComponent.titleTag
+                ? interactiveComponent.onClickBackCallback
+                  ? "pl-12 pr-36"
+                  : "pr-36"
+                : "px-10",
             )}
           >
             <p
@@ -675,11 +742,12 @@ export const InteractivePanel = ({ progressPanelHeight }: Props) => {
                   the scroll area, so Check Score is always in view. Only
                   the short header is pinned; the result is inside the
                   scroll area (DataTrainingComponent). */}
-              {stepKey === PANEL_COMPONENT_KEY.DATA_TRAINING && (
-                <div className="px-4 pb-3">
-                  <DataTrainingScoreBanner />
-                </div>
-              )}
+              {stepKey === PANEL_COMPONENT_KEY.DATA_TRAINING &&
+                workflow !== "change" && (
+                  <div className="px-4 pb-3">
+                    <DataTrainingScoreBanner />
+                  </div>
+                )}
             </div>
           )}
           <div
@@ -687,8 +755,9 @@ export const InteractivePanel = ({ progressPanelHeight }: Props) => {
             style={{
               // Space reserved above/around the scroll area (see
               // PANEL_RESERVED_HEIGHT) plus the measured progress panel.
-              // The min() caps the whole panel at 885px on tall screens.
-              maxHeight: `calc(min(100vh - ${PANEL_RESERVED_HEIGHT + progressPanelHeight}px, 861px) - ${titleHeight}px - ${footerHeight}px - ${subtitleHeight}px)`,
+              // No upper cap: on a tall screen the panel grows with its
+              // content down to the bottom margin, and only then scrolls.
+              maxHeight: `calc(100vh - ${PANEL_RESERVED_HEIGHT + progressPanelHeight}px - ${titleHeight}px - ${footerHeight}px - ${subtitleHeight}px)`,
             }}
           >
             {interactiveComponent.component}

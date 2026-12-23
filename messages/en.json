@@ -994,6 +994,7 @@
       "timePeriodDescription": "Set a time period for each map. Map 1 is the earlier period and Map 2 is the later one. Luma compares the two to show what has changed.",
       "setTimePeriodBoth": "Set time period for both maps",
       "periodOrderError": "Map 2 must start after Map 1 ends.",
+      "periodFollowsMap1": "{map2} uses the same time interval as {map1} and has to be later than {map1}.",
       "satelliteDescription": "Choose the satellite imagery and maximum cloud cover for each map. Luma has filled in recommended settings for each year, and you can change them if needed.",
       "sameFamilyHint": "Both maps must use the same type of satellite. If Map 1 uses Landsat, Map 2 can't use Sentinel-2, and the other way around. This stops differences between satellites from showing up as land change.",
       "useMap1Settings": "Use Map 1 settings for Map 2",
@@ -1002,7 +1003,28 @@
       "classesDescription": "Choose the land use and land cover classes to map. The same classes are used for Map 1 and Map 2, so each area can be compared.",
       "defaultOnly100Hint": "Default Classification is only available when both maps use 100 m × 100 m resolution.",
       "dividerLabel": "Drag to compare Map 1 and Map 2",
-      "step3ComingNext": "Samples for two maps are coming next."
+      "step3ComingNext": "Samples for two maps are coming next.",
+      "samplesDescription": "Each map needs its own sample data, taken on that map's imagery. Luma checks a map's sample quality as soon as its samples are in.",
+      "samplesDescriptionDefault": "Luma has placed reference samples for both maps. They are used as they are to classify each map.",
+      "sampleEditorDescription": "Upload sample data or add points on the map for {map} ({period}). These samples are used for this map only.",
+      "yourMaps": "Your maps",
+      "samplesSaved": "Samples saved",
+      "noSamplesYet": "No samples yet",
+      "samplesNotSaved": "{points} not saved yet",
+      "addSamples": "Add samples",
+      "continueSampling": "Continue sampling",
+      "samplesNeededFor": "{map} still needs samples before you can continue.",
+      "samplesNeededBoth": "Both maps need samples before you can continue. Start with either one.",
+      "saveAndBack": "Save & back to your maps",
+      "backToMaps": "Back to your maps",
+      "unclassifiedPoints": "Give every point a class before saving.",
+      "clearMapSamples": "Saving now removes all samples of {map}.",
+      "discardSamplesTitle": "Discard changes to {map}?",
+      "discardSamplesDescription": "The samples you added or changed for {map} since it was last saved will be lost.",
+      "discardSamplesConfirm": "Discard changes",
+      "keepEditing": "Keep editing",
+      "scoreNeedsTwoClassesForMap": "The separability analysis starts once {map} has samples for at least two classes.",
+      "step4ComingNext": "Classifying the two maps is coming next."
     }
   }
 }

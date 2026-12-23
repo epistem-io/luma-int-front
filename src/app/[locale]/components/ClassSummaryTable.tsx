@@ -5,11 +5,18 @@ export interface ClassSummaryRow {
   name: string;
   color: string;
   points?: number;
+  /** One count per entry of pointColumns (Identify Change: one per map). */
+  pointList?: number[];
 }
 
 interface Props {
   rows: ClassSummaryRow[];
   showPoints?: boolean;
+  /**
+   * Headers of several point columns, e.g. "Map 1" and "Map 2", shown
+   * instead of the single Points column. Rows give the counts in pointList.
+   */
+  pointColumns?: string[];
   className?: string;
 }
 
@@ -23,6 +30,7 @@ const CELL_CLS =
 export const ClassSummaryTable = ({
   rows,
   showPoints = false,
+  pointColumns,
   className,
 }: Props) => {
   const t = useTranslations("InteractivePanel");
@@ -44,11 +52,16 @@ export const ClassSummaryTable = ({
             <th className={cn(HEAD_CLS, "w-32")}>
               {t("defineLUC.colorColumnHeader")}
             </th>
-            {showPoints && (
+            {showPoints && !pointColumns && (
               <th className={cn(HEAD_CLS, "w-20")}>
                 {t("dataTraining.pointsColumn")}
               </th>
             )}
+            {pointColumns?.map((header) => (
+              <th key={header} className={cn(HEAD_CLS, "w-20")}>
+                {header}
+              </th>
+            ))}
           </tr>
         </thead>
         <tbody>
@@ -68,7 +81,14 @@ export const ClassSummaryTable = ({
                   #{row.color.replace(/^#/, "").toUpperCase()}
                 </span>
               </td>
-              {showPoints && <td className={CELL_CLS}>{row.points ?? 0}</td>}
+              {showPoints && !pointColumns && (
+                <td className={CELL_CLS}>{row.points ?? 0}</td>
+              )}
+              {pointColumns?.map((header, columnIndex) => (
+                <td key={header} className={CELL_CLS}>
+                  {row.pointList?.[columnIndex] ?? 0}
+                </td>
+              ))}
             </tr>
           ))}
         </tbody>

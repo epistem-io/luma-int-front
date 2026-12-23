@@ -88,6 +88,7 @@ import { MapTag } from "./change/MapTag";
 import { useMapNames } from "./change/useMapNames";
 import { useTranslateOr } from "./useTranslateOr";
 import { hasUserSampleWork } from "@/lib/stepRules";
+import { changeSampleWork, emptySampleSet } from "@/lib/changeSamples";
 import {
   resetClassificationInputs,
   resetSampleData,
@@ -1534,6 +1535,8 @@ export const DefineLUCFooter = () => {
     setDataTrainingActiveTab,
     classArray,
     setQuickManualSampling,
+    sampleSets,
+    setSampleSets,
   } = mapGenerationContext;
 
   const { markerArray, setMarkerArray, renderArrayToMarkerVector } =
@@ -1541,9 +1544,14 @@ export const DefineLUCFooter = () => {
 
   const t = useTranslations("InteractivePanel");
   const translateOr = useTranslateOr();
-  // Identify Change stops after step 2 for now: steps 3 and 4 are still
-  // built for one map, so nothing is sent on from here.
-  const isNextStepAvailable = isStepAvailable(useWorkflow(), 3);
+  const workflow = useWorkflow();
+  const isChange = workflow === "change";
+  // A page whose next step is not built yet sends nothing on from here.
+  const isNextStepAvailable = isStepAvailable(workflow, 3);
+  // Identify Change opens step 3 on "your maps": samples are added per map.
+  const samplesPanel = isChange
+    ? PANEL_COMPONENT_KEY.DATA_TRAINING_SUMMARY
+    : PANEL_COMPONENT_KEY.DATA_TRAINING;
   const { isSaving, runWithSaving } = useSavingTransition();
   const [isResetSamplesDialogOpen, setIsResetSamplesDialogOpen] =
     useState(false);
@@ -1595,7 +1603,7 @@ export const DefineLUCFooter = () => {
   const onClickNext = async ({ confirmedReset = false } = {}) => {
     if (canSkipClassSubmit(confirmedClasses, classArray)) {
       setDataTrainingActiveTab("upload");
-      setStepKey(PANEL_COMPONENT_KEY.DATA_TRAINING);
+      setStepKey(samplesPanel);
       // WIP NEED CONFIRM
       setProgressPanelIndex(2);
       return;
@@ -1604,11 +1612,15 @@ export const DefineLUCFooter = () => {
     // New classes invalidate step 3. Warn first when that throws away work
     // the user did (files, on-screen points, a score); auto-placed
     // reference points are simply placed again.
-    const hasSampleWork = hasUserSampleWork({
-      uploadedFileCount: uploadedFilesArray.length,
-      ossPointCount: markerArray.filter((m) => m.source === "oss").length,
-      hasScore: sampleQuality !== null,
-    });
+    const hasSampleWork = hasUserSampleWork(
+      isChange
+        ? changeSampleWork(sampleSets)
+        : {
+            uploadedFileCount: uploadedFilesArray.length,
+            ossPointCount: markerArray.filter((m) => m.source === "oss").length,
+            hasScore: sampleQuality !== null,
+          },
+    );
     if (hasSampleWork && !confirmedReset) {
       setIsResetSamplesDialogOpen(true);
       return;
@@ -1627,7 +1639,7 @@ export const DefineLUCFooter = () => {
       setIsDefineLULCChanged(false);
       setProgressPanelIndex(2);
       setDataTrainingActiveTab("upload");
-      setStepKey(PANEL_COMPONENT_KEY.DATA_TRAINING);
+      setStepKey(samplesPanel);
       return;
     }
 
@@ -1710,16 +1722,49 @@ export const DefineLUCFooter = () => {
           );
         });
 
-        setMarkerArray(markerArr);
+        if (isChange) {
+          // Identify Change: each map has its own samples. Reference points
+          // come back for both maps and are already stored for both; own
+          // classes come back empty and are sampled map by map.
+          const plainMarkers = (
+            items: LUCUpdateRes["training_data"],
+          ): Marker[] =>
+            items.map((item) => ({
+              class_color: item.class_color,
+              class_id: item.class_id,
+              coordinates: [
+                fromLonLat(item.geom.coordinates)[0],
+                fromLonLat(item.geom.coordinates)[1],
+              ],
+              name: item.class_name,
+              id: crypto.randomUUID(),
+            }));
+          const markers1 = plainMarkers(json.training_data);
+          const markers2 = plainMarkers(json.training_data_2 ?? []);
+          setSampleSets({
+            1: {
+              ...emptySampleSet(),
+              markers: markers1,
+              isSaved: markers1.length > 0,
+            },
+            2: {
+              ...emptySampleSet(),
+              markers: markers2,
+              isSaved: markers2.length > 0,
+            },
+          });
+        } else {
+          setMarkerArray(markerArr);
 
-        renderArrayToMarkerVector(markerArr);
+          renderArrayToMarkerVector(markerArr);
+        }
 
         setQuickManualSampling(lucSource === "quick" && markerArr.length === 0);
 
         setIsDefineLULCChanged(false);
         setProgressPanelIndex(2);
         setDataTrainingActiveTab("upload");
-        setStepKey(PANEL_COMPONENT_KEY.DATA_TRAINING);
+        setStepKey(samplesPanel);
       })
       .catch((e) => {
         showErrorToast({

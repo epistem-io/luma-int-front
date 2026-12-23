@@ -1,9 +1,11 @@
 // Rules of Identify Change's step 1, where two maps (an earlier and a later
 // period) are set up side by side. Pure functions: no React, no map.
 import {
+  CUSTOM_DATE_RANGE_MAX,
   getAvailableSatelliteOptionsByYearRange,
   SATELLITE_OPTIONS_ARRAY,
   TEMPORAL_COVERAGE_VALUE,
+  YEAR_OPTIONS_ARRAY,
 } from "@/constants";
 import {
   getTemporalRangeDateEnd,
@@ -83,6 +85,78 @@ export const isPeriodOrderValid = (
   map1: PeriodBounds | null,
   map2: PeriodBounds | null,
 ): boolean => map1 !== null && map2 !== null && map2.start > map1.end;
+
+// One map's period as step 1's form holds it: the interval, then a year or
+// a start and end date (ISO yyyy-mm-dd), "" for what is not set.
+export interface PeriodDraft {
+  temporal_coverage: string;
+  scoping_unit: string;
+  start_date: string;
+  end_date: string;
+}
+
+const shiftDay = (isoDate: string, days: number): string => {
+  const [year, month, day] = isoDate.split("-").map(Number);
+  return new Date(Date.UTC(year, month - 1, day + days))
+    .toISOString()
+    .slice(0, 10);
+};
+
+export const dayAfter = (isoDate: string): string => shiftDay(isoDate, 1);
+export const dayBefore = (isoDate: string): string => shiftDay(isoDate, -1);
+
+// The first year Map 2 can take: the one after Map 1's. null while Map 1
+// has no year.
+export const map2MinYear = (map1: PeriodDraft): number | null => {
+  if (map1.temporal_coverage !== TEMPORAL_COVERAGE_VALUE.BY_YEAR) return null;
+  return map1.scoping_unit ? Number(map1.scoping_unit) + 1 : null;
+};
+
+// The first day Map 2 can take: the day after Map 1's last chosen day. ""
+// while Map 1 has no date.
+export const map2MinDate = (map1: PeriodDraft): string => {
+  if (map1.temporal_coverage !== TEMPORAL_COVERAGE_VALUE.CUSTOM_DATE) return "";
+  const lastDay = map1.end_date || map1.start_date;
+  return lastDay ? dayAfter(lastDay) : "";
+};
+
+// Map 1 stops short of the last year and day on offer, so that a later
+// Map 2 always has something left to pick.
+export const MAP1_MAX_YEAR =
+  Math.max(...YEAR_OPTIONS_ARRAY.map((item) => Number(item.value))) - 1;
+export const MAP1_MAX_DATE = dayBefore(CUSTOM_DATE_RANGE_MAX);
+
+// Map 2 as Map 1 allows it: the same interval, and nothing that is not
+// later than Map 1. A year or date Map 1 has caught up with is cleared, so
+// it is picked again rather than kept as an invalid value.
+export const map2FollowingMap1 = (
+  map1: PeriodDraft,
+  map2: PeriodDraft,
+): PeriodDraft => {
+  if (map2.temporal_coverage !== map1.temporal_coverage) {
+    return {
+      temporal_coverage: map1.temporal_coverage,
+      scoping_unit: "",
+      start_date: "",
+      end_date: "",
+    };
+  }
+
+  const minYear = map2MinYear(map1);
+  const minDate = map2MinDate(map1);
+  const isTooEarly = (date: string) =>
+    date !== "" && minDate !== "" && date < minDate;
+
+  return {
+    ...map2,
+    scoping_unit:
+      map2.scoping_unit && minYear !== null && Number(map2.scoping_unit) < minYear
+        ? ""
+        : map2.scoping_unit,
+    start_date: isTooEarly(map2.start_date) ? "" : map2.start_date,
+    end_date: isTooEarly(map2.end_date) ? "" : map2.end_date,
+  };
+};
 
 // The satellite Luma fills in for a period: the newest one available,
 // optionally within one family. "" when there is none.

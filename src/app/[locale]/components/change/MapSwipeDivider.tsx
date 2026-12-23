@@ -36,14 +36,17 @@ const Chip = ({
 }: {
   name: string;
   detail: string;
-  side: "left" | "right";
+  side: "left" | "right" | "center";
 }) => (
   <div
-    // Map 1's chip ends 8 px left of the bar, Map 2's starts 8 px right of it.
+    // Map 1's chip ends 8 px left of the bar, Map 2's starts 8 px right of
+    // it. A map shown on its own has its chip where the bar would be.
     className={
       side === "left"
         ? "absolute top-3 right-full mr-2"
-        : "absolute top-3 left-full ml-2"
+        : side === "right"
+          ? "absolute top-3 left-full ml-2"
+          : "absolute top-3 left-0 -translate-x-1/2"
     }
   >
     <div
@@ -62,7 +65,7 @@ const Chip = ({
 );
 
 const Divider = () => {
-  const { swipeRatio, setSwipeRatio } = useContext(MapContext);
+  const { swipeRatio, setSwipeRatio, soloMap } = useContext(MapContext);
   const {
     temporalCoverage,
     temporalCoverageUnit,
@@ -167,6 +170,40 @@ const Divider = () => {
 
   const chipDetail = (coverage: string, unit: string, satellite: string) =>
     mapChipLabel("", periodLabel(coverage, unit, locale), satelliteLabelOf(satellite));
+
+  // Step 3: one map's samples are being edited and its imagery fills the
+  // map. Nothing to drag; only that map's chip stays.
+  if (soloMap !== null) {
+    return (
+      <div
+        ref={boxRef}
+        className="pointer-events-none absolute inset-0 m-4 mt-0 z-[15] overflow-hidden rounded-2xl"
+      >
+        <div
+          className="absolute inset-y-0 w-0"
+          style={{ left: `${ratio * 100}%` }}
+        >
+          <Chip
+            side="center"
+            name={soloMap === 1 ? names.map1 : names.map2}
+            detail={
+              soloMap === 1
+                ? chipDetail(
+                    temporalCoverage,
+                    temporalCoverageUnit,
+                    satelliteSource,
+                  )
+                : chipDetail(
+                    temporalCoverage2,
+                    temporalCoverageUnit2,
+                    satelliteSource2,
+                  )
+            }
+          />
+        </div>
+      </div>
+    );
+  }
 
   return (
     // Same box as the map; clicks pass through everything but the handle.

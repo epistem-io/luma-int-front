@@ -44,13 +44,16 @@ import {
   type CheckpointInputs,
   checkpointWorkflow,
   type CheckpointOwner,
+  fromCheckpointSampleSets,
   isStep1Recorded,
   restoredFurthestProgressIndex,
   restoredHasLeftStep1,
   shouldHideRestoredMarkers,
   type SessionCheckpoint,
   shouldOfferResume,
+  toCheckpointSampleSets,
 } from "@/lib/sessionCheckpoint";
+import { setsWithEditor } from "@/lib/changeSamples";
 import { createSessionStore, isValidCheckpoint } from "@/lib/sessionStore";
 import { restoreMosaicRequests } from "@/lib/mosaicQuery";
 import { Marker } from "@/types/marker";
@@ -201,6 +204,18 @@ const SessionCheckpointContainer = ({ children }: { children: ReactNode }) => {
     })),
     isTrainingDataChanged: mg.isTrainingDataChanged,
     sampleQualityConfirmed: mg.sampleQualityConfirmed,
+    // Identify Change: each map's samples. The map open in the editor is
+    // recorded as it is being edited, so a refresh keeps placed points.
+    sampleSets:
+      workflow === "change"
+        ? toCheckpointSampleSets(
+            setsWithEditor(mg.sampleSets, mg.activeSampleMap, {
+              markers: mapContext.markerArray,
+              uploadedFiles: mg.uploadedFilesArray,
+              activeTab: mg.dataTrainingActiveTab,
+            }),
+          )
+        : null,
     selectedPredictors: mg.selectedPredictors,
     numberOfTrees: mg.numberOfTrees,
     minLeafPopulation: mg.minLeafPopulation,
@@ -451,6 +466,14 @@ const SessionCheckpointContainer = ({ children }: { children: ReactNode }) => {
         mg.setQuickManualSampling(
           luc.lucSource === "quick" && (cp.training?.markers.length ?? 0) === 0,
         );
+      }
+
+      // Identify Change: both maps' samples. "Your maps" draws them when
+      // it opens; no map's editor is open after a restore.
+      const trainingByMap = workflow === "change" ? cp.trainingByMap : undefined;
+      if (trainingByMap) {
+        mg.setSampleSets(fromCheckpointSampleSets(trainingByMap));
+        mg.setActiveSampleMap(null);
       }
 
       const { training } = cp;

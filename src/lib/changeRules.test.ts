@@ -1,15 +1,24 @@
 import { describe, expect, it } from "vitest";
 import {
+  CUSTOM_DATE_RANGE_MAX,
   getAvailableSatelliteOptionsByYearRange,
   SATELLITE_OPTIONS_ARRAY,
+  YEAR_OPTIONS_ARRAY,
 } from "@/constants";
 import {
   changePreviewState,
+  dayAfter,
+  dayBefore,
   haveSatelliteSettingsChanged,
   isChangeStep1Complete,
   isPeriodOrderValid,
   isSatelliteAvailable,
   isSameSatelliteFamily,
+  MAP1_MAX_DATE,
+  MAP1_MAX_YEAR,
+  map2FollowingMap1,
+  map2MinDate,
+  map2MinYear,
   map2SettingsFromMap1,
   mapChipLabel,
   periodBounds,
@@ -329,5 +338,114 @@ describe("satellite settings that change", () => {
     expect(
       haveSatelliteSettingsChanged(saved, { ...saved, maximumCloudCover2: 10 }),
     ).toBe(true);
+  });
+});
+
+describe("Map 2's period follows Map 1's", () => {
+  const empty = {
+    temporal_coverage: "",
+    scoping_unit: "",
+    start_date: "",
+    end_date: "",
+  };
+  const byYear = (year: string) => ({
+    ...empty,
+    temporal_coverage: "1",
+    scoping_unit: year,
+  });
+  const byDates = (start: string, end: string) => ({
+    ...empty,
+    temporal_coverage: "5",
+    start_date: start,
+    end_date: end,
+  });
+
+  it("steps one day across month and year ends", () => {
+    expect(dayAfter("2020-02-28")).toBe("2020-02-29");
+    expect(dayAfter("2021-02-28")).toBe("2021-03-01");
+    expect(dayAfter("2020-12-31")).toBe("2021-01-01");
+    expect(dayBefore("2021-01-01")).toBe("2020-12-31");
+    expect(dayBefore("2020-03-01")).toBe("2020-02-29");
+  });
+
+  it("starts Map 2's years the year after Map 1's", () => {
+    expect(map2MinYear(byYear("2019"))).toBe(2020);
+    expect(map2MinYear(byYear(""))).toBeNull();
+    expect(map2MinYear(byDates("2019-01-01", "2019-06-30"))).toBeNull();
+    expect(map2MinYear(empty)).toBeNull();
+  });
+
+  it("starts Map 2's dates the day after Map 1's last day", () => {
+    expect(map2MinDate(byDates("2019-01-01", "2019-06-30"))).toBe(
+      "2019-07-01",
+    );
+    // Only a start so far: Map 2 still cannot come before it.
+    expect(map2MinDate(byDates("2019-01-01", ""))).toBe("2019-01-02");
+    expect(map2MinDate(byDates("", ""))).toBe("");
+    expect(map2MinDate(byYear("2019"))).toBe("");
+  });
+
+  it("leaves room after Map 1 for a later Map 2", () => {
+    const lastYear = Math.max(
+      ...YEAR_OPTIONS_ARRAY.map((item) => Number(item.value)),
+    );
+    expect(MAP1_MAX_YEAR).toBe(lastYear - 1);
+    expect(MAP1_MAX_DATE).toBe(dayBefore(CUSTOM_DATE_RANGE_MAX));
+  });
+
+  it("gives Map 2 the interval Map 1 uses", () => {
+    expect(map2FollowingMap1(byYear("2019"), empty)).toEqual(byYear(""));
+    expect(map2FollowingMap1(byDates("", ""), empty)).toEqual(
+      byDates("", ""),
+    );
+    // Switching Map 1 drops what Map 2 had picked under the other interval.
+    expect(map2FollowingMap1(byDates("", ""), byYear("2024"))).toEqual(
+      byDates("", ""),
+    );
+    expect(
+      map2FollowingMap1(byYear(""), byDates("2024-01-01", "2024-03-31")),
+    ).toEqual(byYear(""));
+    expect(map2FollowingMap1(empty, byYear("2024"))).toEqual(empty);
+  });
+
+  it("keeps a Map 2 that is later than Map 1", () => {
+    expect(map2FollowingMap1(byYear("2019"), byYear("2024"))).toEqual(
+      byYear("2024"),
+    );
+    expect(map2FollowingMap1(byYear("2019"), byYear("2020"))).toEqual(
+      byYear("2020"),
+    );
+    expect(
+      map2FollowingMap1(
+        byDates("2019-01-01", "2019-06-30"),
+        byDates("2019-07-01", "2019-12-31"),
+      ),
+    ).toEqual(byDates("2019-07-01", "2019-12-31"));
+  });
+
+  it("clears a Map 2 year that is not after Map 1's", () => {
+    expect(map2FollowingMap1(byYear("2024"), byYear("2024"))).toEqual(
+      byYear(""),
+    );
+    expect(map2FollowingMap1(byYear("2024"), byYear("2019"))).toEqual(
+      byYear(""),
+    );
+  });
+
+  it("clears Map 2 dates that are not after Map 1's last day", () => {
+    // Both dates fall inside Map 1.
+    expect(
+      map2FollowingMap1(
+        byDates("2020-01-01", "2020-12-31"),
+        byDates("2020-06-01", "2020-09-30"),
+      ),
+    ).toEqual(byDates("", ""));
+    // Only the start does: the end can stay.
+    expect(
+      map2FollowingMap1(
+        byDates("2020-01-01", "2020-06-30"),
+        byDates("2020-06-30", "2020-12-31"),
+      ),
+    ).toEqual(byDates("", "2020-12-31"));
   });
 });

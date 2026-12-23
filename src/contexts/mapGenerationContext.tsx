@@ -18,6 +18,8 @@ import {
   streamPredictorOptimizer,
 } from "@/lib/predictorsApi";
 import { type CompositeKey, isViewOnly } from "@/lib/stepRules";
+import { emptySampleSets, type SampleSets } from "@/lib/changeSamples";
+import type { MapIndex } from "@/lib/workflow";
 import {
   createContext,
   Dispatch,
@@ -309,6 +311,17 @@ export interface MapGenerationContextType {
   resetMapGenerationState: () => void;
   quickManualSampling: boolean;
   setQuickManualSampling: Dispatch<SetStateAction<boolean>>;
+  // Identify Change, step 3. Each map has its own samples (sampleSets). The
+  // step 3 editor works on one map at a time through the single-map fields
+  // above (markerArray, uploadedFilesArray, ...): activeSampleMap says which
+  // map they hold, null when the editor is closed (the "your maps" screen).
+  sampleSets: SampleSets;
+  setSampleSets: Dispatch<SetStateAction<SampleSets>>;
+  activeSampleMap: MapIndex | null;
+  setActiveSampleMap: Dispatch<SetStateAction<MapIndex | null>>;
+  /** Maps whose separability check is running. */
+  sampleQualityLoadingMaps: MapIndex[];
+  setSampleQualityLoadingMaps: Dispatch<SetStateAction<MapIndex[]>>;
 }
 
 const DEFAULT_VALUE: MapGenerationContextType = {
@@ -517,6 +530,12 @@ const DEFAULT_VALUE: MapGenerationContextType = {
   resetMapGenerationState: () => {},
   quickManualSampling: false,
   setQuickManualSampling: () => {},
+  sampleSets: emptySampleSets(),
+  setSampleSets: () => {},
+  activeSampleMap: null,
+  setActiveSampleMap: () => {},
+  sampleQualityLoadingMaps: [],
+  setSampleQualityLoadingMaps: () => {},
 };
 
 const MapGenerationContext = createContext(DEFAULT_VALUE);
@@ -761,6 +780,14 @@ const MapGenerationContextContainer = (props: PropsWithChildren) => {
   const [sampleQualityGenerated, setSampleQualityGenerated] = useState(
     DEFAULT_VALUE.sampleQualityGenerated,
   );
+
+  const [sampleSets, setSampleSets] = useState<SampleSets>(emptySampleSets);
+  const [activeSampleMap, setActiveSampleMap] = useState<MapIndex | null>(
+    DEFAULT_VALUE.activeSampleMap,
+  );
+  const [sampleQualityLoadingMaps, setSampleQualityLoadingMaps] = useState<
+    MapIndex[]
+  >(DEFAULT_VALUE.sampleQualityLoadingMaps);
 
   const [thematicAccuracy, setThematicAccuracy] = useState(
     DEFAULT_VALUE.thematicAccuracy,
@@ -1160,6 +1187,9 @@ const MapGenerationContextContainer = (props: PropsWithChildren) => {
     setHasLeftStep1(DEFAULT_VALUE.hasLeftStep1);
     setFurthestProgressIndex(DEFAULT_VALUE.furthestProgressIndex);
     setSampleQualityComposite(DEFAULT_VALUE.sampleQualityComposite);
+    setSampleSets(emptySampleSets());
+    setActiveSampleMap(DEFAULT_VALUE.activeSampleMap);
+    setSampleQualityLoadingMaps(DEFAULT_VALUE.sampleQualityLoadingMaps);
 
     if (typeof document === "undefined") return;
 
@@ -1374,6 +1404,12 @@ const MapGenerationContextContainer = (props: PropsWithChildren) => {
     resetMapGenerationState,
     quickManualSampling,
     setQuickManualSampling,
+    sampleSets,
+    setSampleSets,
+    activeSampleMap,
+    setActiveSampleMap,
+    sampleQualityLoadingMaps,
+    setSampleQualityLoadingMaps,
   };
 
   // useEffect(() => {

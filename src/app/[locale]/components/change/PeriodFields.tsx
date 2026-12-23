@@ -51,13 +51,43 @@ interface Props {
   prefix: PeriodPrefix;
   /** The map's name, read out with each control. */
   mapName: string;
+  /** The interval is decided by the other map and cannot be changed here. */
+  isIntervalLocked?: boolean;
+  /** Years outside these cannot be picked. */
+  minYear?: number | null;
+  maxYear?: number | null;
+  /** ISO dates outside these cannot be picked. */
+  minDate?: string;
+  maxDate?: string;
 }
 
 // One map's time period: the interval, then a year or a start and end date.
 // Same controls as Generate Map's TimePeriodAccordion, one column wide.
-export const PeriodFields = ({ control, prefix, mapName }: Props) => {
+export const PeriodFields = ({
+  control,
+  prefix,
+  mapName,
+  isIntervalLocked = false,
+  minYear = null,
+  maxYear = null,
+  minDate = "",
+  maxDate = "",
+}: Props) => {
   const t = useTranslations("InteractivePanel");
   const values = useWatch({ control, name: prefix });
+
+  const isYearOutOfRange = (year: number) =>
+    (minYear !== null && year < minYear) ||
+    (maxYear !== null && year > maxYear);
+
+  // ISO strings compare lexicographically, so the later or earlier of two
+  // limits is a plain comparison.
+  const earliestDate =
+    minDate > CUSTOM_DATE_RANGE_MIN ? minDate : CUSTOM_DATE_RANGE_MIN;
+  const latestDate =
+    maxDate && maxDate < CUSTOM_DATE_RANGE_MAX
+      ? maxDate
+      : CUSTOM_DATE_RANGE_MAX;
 
   return (
     <div className="min-w-0">
@@ -71,6 +101,7 @@ export const PeriodFields = ({ control, prefix, mapName }: Props) => {
                 name={field.name}
                 value={field.value}
                 onValueChange={field.onChange}
+                disabled={isIntervalLocked}
               >
                 <SelectTrigger
                   aria-invalid={fieldState.invalid}
@@ -129,6 +160,7 @@ export const PeriodFields = ({ control, prefix, mapName }: Props) => {
                         <SelectItem
                           key={item.value}
                           value={item.value}
+                          disabled={isYearOutOfRange(Number(item.value))}
                           className={cn(
                             "h-9 justify-center rounded-lg px-0 pr-0 font-aptos text-md leading-6 text-text-icons-base-main",
                             "cursor-pointer focus:bg-primary-red-pink-light focus:text-primary-pink",
@@ -159,14 +191,20 @@ export const PeriodFields = ({ control, prefix, mapName }: Props) => {
               {
                 key: "start_date",
                 label: t("timePeriod.startDate"),
-                min: CUSTOM_DATE_RANGE_MIN,
-                max: values.end_date || CUSTOM_DATE_RANGE_MAX,
+                min: earliestDate,
+                max:
+                  values.end_date && values.end_date < latestDate
+                    ? values.end_date
+                    : latestDate,
               },
               {
                 key: "end_date",
                 label: t("timePeriod.endDate"),
-                min: values.start_date || CUSTOM_DATE_RANGE_MIN,
-                max: CUSTOM_DATE_RANGE_MAX,
+                min:
+                  values.start_date > earliestDate
+                    ? values.start_date
+                    : earliestDate,
+                max: latestDate,
               },
             ] as const
           ).map(({ key, label, min, max }) => (

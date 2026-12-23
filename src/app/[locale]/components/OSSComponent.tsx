@@ -8,6 +8,8 @@ import { PANEL_COMPONENT_KEY, POINTING_TYPE } from "@/constants";
 import { useTranslations } from "next-intl";
 import { DownloadIcon } from "lucide-react";
 import { downloadTrainingSamplesShapefile } from "@/utils/downloadTrainingSamples";
+import { useWorkflow } from "@/contexts/workflowContext";
+import { useChangeSamples } from "./change/useChangeSamples";
 
 export const OSSComponent = () => {
   const { pointingType, selectedClass, classArray } =
@@ -38,6 +40,8 @@ export const OSSFooter = () => {
     useContext(MapContext);
 
   const { sessionId } = useContext(GlobalContext);
+  const workflow = useWorkflow();
+  const { storeOnSamplingEnd } = useChangeSamples();
 
   const t = useTranslations("InteractivePanel");
 
@@ -55,6 +59,10 @@ export const OSSFooter = () => {
     // removeMarkerCursor();
 
     setStepKey(PANEL_COMPONENT_KEY.DATA_TRAINING);
+
+    // Identify Change: ending the pointing stores this map's points, and
+    // its separability analysis then starts by itself.
+    if (workflow === "change") void storeOnSamplingEnd({ activeTab: "oss" });
   };
 
   return (

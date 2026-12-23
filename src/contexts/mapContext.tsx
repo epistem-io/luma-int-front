@@ -147,6 +147,17 @@ export interface MapContextType {
   /** Divider position as a share (0-1) of the map width; null = not placed. */
   swipeRatio: number | null;
   setSwipeRatio: (ratio: number) => void;
+  /**
+   * Identify Change, step 3: the one map whose imagery fills the canvas
+   * while its samples are edited; null = both maps, split by the divider.
+   */
+  soloMap: MapIndex | null;
+  setSoloMap: (mapIndex: MapIndex | null) => void;
+  /**
+   * Identify Change, step 3: draws each map's stored samples on its side of
+   * the divider (Map 1 left, Map 2 right); null takes Map 2's off again.
+   */
+  showSamplePair: (markers: Record<MapIndex, Marker[]> | null) => void;
   mosaicLayerArray: TileLayer[];
   setMosaicLayerArray: Dispatch<SetStateAction<TileLayer[]>>;
   finalLayer: TileLayer | null;
@@ -218,6 +229,9 @@ const DEFAULT_VALUE: MapContextType = {
   mosaicFailedMaps: [],
   swipeRatio: null,
   setSwipeRatio: () => {},
+  soloMap: null,
+  setSoloMap: () => {},
+  showSamplePair: () => {},
   mosaicLayerArray: [],
   setMosaicLayerArray: () => {},
   finalLayer: null,
@@ -307,6 +321,64 @@ const MapContextContainer = (props: PropsWithChildren) => {
     setSwipeRatioState(ratio);
     mapInstance?.render();
   };
+
+  // Solo: one map's imagery over the whole canvas (see soloMap). The ref is
+  // read by the layers on every frame, like the divider's position.
+  const [soloMap, setSoloMapState] = useState<MapIndex | null>(null);
+  const soloMapRef = useRef<MapIndex | null>(null);
+  const setSoloMap = (mapIndex: MapIndex | null) => {
+    soloMapRef.current = mapIndex;
+    setSoloMapState(mapIndex);
+    mapInstance?.render();
+  };
+  // Where the imagery is split: at the divider, or at an edge while solo.
+  const imagerySplitRatio = () =>
+    soloMapRef.current === 1
+      ? 1
+      : soloMapRef.current === 2
+        ? 0
+        : swipeRatioRef.current;
+  // Where the sample points are split. The main point layer is clipped to
+  // the left of this and Map 2's layer to the right: while solo the main
+  // layer (the map being edited) covers the canvas and Map 2's shows nothing.
+  const markerSplitRatio = () =>
+    soloMapRef.current !== null ? 1 : swipeRatioRef.current;
+
+  // Identify Change: a second point layer for Map 2's stored samples, and a
+  // clip on both layers so each map's points stay over its own imagery.
+  // The source exists from the start, so points can be handed to it before
+  // its layer is on the map.
+  const markerVectorSource2Ref = useRef<VectorSource | null>(null);
+  if (markerVectorSource2Ref.current === null) {
+    markerVectorSource2Ref.current = new VectorSource({ features: [] });
+  }
+  useEffect(() => {
+    const source2 = markerVectorSource2Ref.current;
+    if (workflow !== "change" || !mapInstance || !markerVectorLayer || !source2) {
+      return;
+    }
+
+    // Its own class name gives the layer its own canvas to clip.
+    const layer2 = new VectorLayer({
+      source: source2,
+      zIndex: 100,
+      className: "ol-layer luma-samples-map-2",
+    });
+    mapInstance.addLayer(layer2);
+
+    const detachMain = attachSwipeClip(
+      markerVectorLayer,
+      "left",
+      markerSplitRatio,
+    );
+    const detachSecond = attachSwipeClip(layer2, "right", markerSplitRatio);
+
+    return () => {
+      detachMain();
+      detachSecond();
+      mapInstance.removeLayer(layer2);
+    };
+  }, [workflow, mapInstance, markerVectorLayer]);
 
   const [mosaicLayerVisibilityArray, setMosaicLayerVisibilityArray] = useState<
     boolean[]
@@ -506,7 +578,7 @@ const MapContextContainer = (props: PropsWithChildren) => {
         attachSwipeClip(
           xyzLayer,
           mapIndex === 2 ? "right" : "left",
-          () => swipeRatioRef.current,
+          imagerySplitRatio,
         );
       }
 
@@ -568,6 +640,8 @@ const MapContextContainer = (props: PropsWithChildren) => {
 
     overlay?.setPosition(undefined);
     markerVectorSource?.clear();
+    markerVectorSource2Ref.current?.clear();
+    setSoloMap(null);
     vectorSource?.clear();
 
     if (finalLayer) {
@@ -1047,16 +1121,7 @@ const MapContextContainer = (props: PropsWithChildren) => {
     // });
   };
 
-  const renderArrayToMarkerVector = (arr: Marker[]) => {
-    if (!markerVectorSource) return;
-
-    markerVectorSource.clear();
-
-    if (!arr || arr.length === 0) {
-      markerVectorSource.addFeature(new Feature());
-      return;
-    };
-    
+  const addMarkersToSource = (source: VectorSource, arr: Marker[]) => {
     arr.forEach((item) => {
       const markerFeature =
         item.map_feature ||
@@ -1080,12 +1145,34 @@ const MapContextContainer = (props: PropsWithChildren) => {
         }),
       );
 
-      markerVectorSource.addFeature(markerFeature);
+      source.addFeature(markerFeature);
     });
 
-    markerVectorSource.changed();
+    source.changed();
+  };
+
+  const renderArrayToMarkerVector = (arr: Marker[]) => {
+    if (!markerVectorSource) return;
+
+    markerVectorSource.clear();
+
+    if (!arr || arr.length === 0) {
+      markerVectorSource.addFeature(new Feature());
+      return;
+    };
+
+    addMarkersToSource(markerVectorSource, arr);
 
     // console.log("mvs", markerVectorSource);
+  };
+
+  const showSamplePair = (markers: Record<MapIndex, Marker[]> | null) => {
+    const source2 = markerVectorSource2Ref.current;
+    source2?.clear();
+    if (!markers) return;
+
+    renderArrayToMarkerVector(markers[1]);
+    if (source2) addMarkersToSource(source2, markers[2]);
   };
 
   useEffect(() => {
@@ -1136,6 +1223,9 @@ const MapContextContainer = (props: PropsWithChildren) => {
     mosaicFailedMaps,
     swipeRatio,
     setSwipeRatio,
+    soloMap,
+    setSoloMap,
+    showSamplePair,
     markerCursor,
     removeMarkerCursor,
     markerVectorSource,

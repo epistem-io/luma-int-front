@@ -20,6 +20,7 @@ import {
 import { useContext } from "react";
 import { useWorkflow } from "@/contexts/workflowContext";
 import { isStepAvailable } from "@/lib/workflow";
+import { areBothMapsSampled } from "@/lib/changeSamples";
 
 // The one place that moves between steps, so the step bar and every Back
 // button behave the same (panel, progress index, sample-point visibility).
@@ -44,6 +45,9 @@ export const useStepNavigation = () => {
     classArray,
     isTrainingDataChanged,
     uploadedFilesArray,
+    sampleSets,
+    activeSampleMap,
+    sampleQualityLoadingMaps,
   } = useContext(MapGenerationContext);
   const {
     markerVectorLayer,
@@ -66,20 +70,30 @@ export const useStepNavigation = () => {
   const activeStepIndex = isViewOnly
     ? panelToWizardStep(stepKey) - 1
     : progressPanelIndex;
-  const isBusy = isNavigationBusy({
-    isLUCLoading,
-    isUploadingTrainingFile,
-    isUpdatingTrainingData,
-    isSampleQualityLoading,
-    isMapGenerationLoading,
-    isSavingTransition,
-    stepKey,
-  });
+  // Identify Change: a map's sample editor is left through its own footer
+  // (save, or discard after a warning), not through the step bar.
+  const isEditingMapSamples = workflow === "change" && activeSampleMap !== null;
+  const isBusy =
+    isEditingMapSamples ||
+    isNavigationBusy({
+      isLUCLoading,
+      isUploadingTrainingFile,
+      isUpdatingTrainingData,
+      isSampleQualityLoading:
+        isSampleQualityLoading || sampleQualityLoadingMaps.length > 0,
+      isMapGenerationLoading,
+      isSavingTransition,
+      stepKey,
+    });
 
   // Forward jumps (to a step already reached) must not skip work that only
   // a step's Next does, so every step they pass has to be saved.
   const isStep2Confirmed = lucQuickPhase === "confirmed" || lucDefaultConfirmed;
-  const hasSamples = markerArray.length > 0 || uploadedFilesArray.length > 0;
+  // Identify Change needs stored samples for both maps.
+  const hasSamples =
+    workflow === "change"
+      ? areBothMapsSampled(sampleSets)
+      : markerArray.length > 0 || uploadedFilesArray.length > 0;
   const dirtySteps = getDirtySteps({
     stepKey,
     isPreviewingMosaic,
@@ -89,7 +103,9 @@ export const useStepNavigation = () => {
       getConfirmedClasses({ lucSource, defaultArray, lucQuickRows }),
       classArray,
     ),
-    isTrainingDataChanged,
+    // Identify Change stores a map's samples when its editor is left, so
+    // step 3 is unsaved only while both maps are not yet sampled.
+    isTrainingDataChanged: workflow === "change" ? false : isTrainingDataChanged,
     hasSamples,
   });
   const filledSteps = getFilledSteps({
@@ -100,7 +116,7 @@ export const useStepNavigation = () => {
 
   const canJumpTo = (step: WizardStep) =>
     !isBusy &&
-    // Identify Change has no step 3 or 4 yet.
+    // Identify Change has no step 4 yet.
     isStepAvailable(workflow, step) &&
     step - 1 !== activeStepIndex &&
     (canJumpToStep(step, progressPanelIndex) ||
