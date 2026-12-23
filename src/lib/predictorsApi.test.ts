@@ -27,6 +27,9 @@ import {
   shouldAutoApplyRecommendation,
   splitNdjson,
   streamPredictorOptimizer,
+  stepFourAfterSampleChange,
+  stepFourProgress,
+  stepFourScoreState,
   visiblePredictorGroups,
 } from "./predictorsApi";
 
@@ -985,5 +988,52 @@ describe("latestScore", () => {
 
   it("goes back to the step 3 samples when the predictors changed", () => {
     expect(latestScore(stepThree(), check, ["NDVI"])?.overall).toBe(0.1);
+  });
+});
+
+describe("stepFourAfterSampleChange", () => {
+  const check = { sample_quality: null, comparison: comparison() };
+  const selected = ["NDVI", "ELEVATION"];
+
+  // Step 4 as its cards and footer see it, with the predictors set and the
+  // model settings set.
+  const progress = (state: {
+    check: PredictorSeparabilityResult | null;
+    isQualityAccepted: boolean;
+  }) =>
+    stepFourProgress({
+      isAutoPointsFlow: false,
+      isSelectionSet: true,
+      selected,
+      isQualityAccepted: state.isQualityAccepted,
+      scoreState: stepFourScoreState({
+        isLoading: false,
+        error: "",
+        check: state.check,
+        selected,
+      }),
+      isModelSet: true,
+    });
+
+  it("asks for a new score check before Next, keeping the predictors and the model settings", () => {
+    const done = { check, isQualityAccepted: true };
+    expect(progress(done).canContinue).toBe(true);
+
+    expect(progress(stepFourAfterSampleChange(done))).toEqual({
+      selection: true,
+      quality: false,
+      model: true,
+      canContinue: false,
+    });
+  });
+
+  it("needs a new 'Yes, continue' once the new samples are checked", () => {
+    const changed = stepFourAfterSampleChange({
+      check,
+      isQualityAccepted: true,
+    });
+
+    // The score has been checked again, on the new samples.
+    expect(progress({ ...changed, check }).canContinue).toBe(false);
   });
 });

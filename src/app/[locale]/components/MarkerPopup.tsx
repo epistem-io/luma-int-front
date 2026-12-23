@@ -14,6 +14,7 @@ import {
 import { MapGenerationContext } from "@/contexts/mapGenerationContext";
 import Image from "next/image";
 import { MapContext } from "@/contexts/mapContext";
+import { haveSamplesChanged } from "@/lib/stepRules";
 import VectorSource from "ol/source/Vector";
 import Overlay from "ol/Overlay";
 import Feature from "ol/Feature";
@@ -46,6 +47,18 @@ export const MarkerPopup = ({
 }) => {
   // const { classArray } = useContext(MapGenerationContext);
   const { mapInstance } = useContext(MapContext);
+  const { setIsTrainingDataChanged, setSampleQuality, setSampleQualityError } =
+    useContext(MapGenerationContext);
+
+  // A point removed or given another class here changes the samples just as
+  // points added in sampling mode do: step 3 saves them again on Next, and
+  // the scores made on the old samples are dropped.
+  const markIfSamplesChanged = (next: Marker[]) => {
+    if (!haveSamplesChanged(markerArray, next)) return;
+    setIsTrainingDataChanged(true);
+    setSampleQuality(null);
+    setSampleQualityError("");
+  };
 
   const [isEditing, setIsEditing] = useState(false);
   const [selectedClass, setSelectedClass] = useState("");
@@ -78,6 +91,7 @@ export const MarkerPopup = ({
     const newMarkerArray = markerArray.filter((item) => item.id !== markerId);
     // console.log(newMarkerArray);
     setMarkerArray(newMarkerArray);
+    markIfSamplesChanged(newMarkerArray);
 
     if (!markerVectorSource) return;
 
@@ -152,6 +166,7 @@ export const MarkerPopup = ({
     // console.log("newmarkerarray", newMarkerArray);
 
     setMarkerArray([...newMarkerArray]);
+    markIfSamplesChanged(newMarkerArray);
 
     setSelectedClass(value);
   };

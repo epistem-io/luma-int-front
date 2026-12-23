@@ -74,7 +74,9 @@ import {
 import { YourMapComponent, YourMapFooter } from "./YourMapComponent";
 import { useTranslations } from "next-intl";
 import { useObservedHeight } from "@/lib/hooks";
+import { getImprovementBanner } from "@/lib/stepRules";
 import { useStepNavigation } from "./useStepNavigation";
+import { useTranslateOr } from "./useTranslateOr";
 import { ViewOnlyFooter } from "./ViewOnlyFooter";
 
 interface PanelComponent {
@@ -201,9 +203,13 @@ export const InteractivePanel = ({ progressPanelHeight }: Props) => {
     lucView !== "picker" && lucQuickPhase === "editing" && !lucDefaultConfirmed;
 
   const t = useTranslations("InteractivePanel");
+  const translateOr = useTranslateOr();
 
   // An earlier step opened from Your Map: footer swapped, note shown.
   const { isViewOnly } = useStepNavigation();
+
+  // Improve Accuracy sent the user back to step 3 or 4: which note to show.
+  const improvementBanner = getImprovementBanner(stepKey, isImprovementMode);
 
   const { vectorSource, removeMarkerCursor } = useContext(MapContext);
 
@@ -562,24 +568,28 @@ export const InteractivePanel = ({ progressPanelHeight }: Props) => {
                     </p>
                   </div>
                 )}
-              {/* Step-4 improvement-mode banner (entered via Improve Accuracy
-                  on step 5): same panel-level, edge-to-edge treatment as the
-                  step-2 banner above, so it stays out of the scroll area. */}
-              {(stepKey === PANEL_COMPONENT_KEY.LULC_PARAMS ||
-                stepKey === PANEL_COMPONENT_KEY.LULC_PARAMS_SUMMARY) &&
-                isImprovementMode && (
-                  <div className="px-4 py-3 space-y-1 mb-3 bg-amber-50">
-                    <div className="flex flex-row items-center gap-x-2">
-                      <SquarePenIcon className="size-4 text-amber-800" />
-                      <p className="font-aptos text-md font-bold leading-6 text-amber-800">
-                        {t("lulcParams.improvementMode")}
-                      </p>
-                    </div>
-                    <p className="font-aptos text-sm font-regular leading-5 text-amber-700">
-                      {t("lulcParams.improvementModeCaption")}
+              {/* Improvement-mode banner on steps 3 and 4 (entered via Improve
+                  Accuracy on step 5): same panel-level, edge-to-edge treatment
+                  as the step-2 banner above, so it stays out of the scroll
+                  area. */}
+              {improvementBanner && (
+                <div className="px-4 py-3 space-y-1 mb-3 bg-amber-50">
+                  <div className="flex flex-row items-center gap-x-2">
+                    <SquarePenIcon className="size-4 text-amber-800" />
+                    <p className="font-aptos text-md font-bold leading-6 text-amber-800">
+                      {t("lulcParams.improvementMode")}
                     </p>
                   </div>
-                )}
+                  <p className="font-aptos text-sm font-regular leading-5 text-amber-700">
+                    {improvementBanner === "samples"
+                      ? translateOr(
+                          "dataTraining.improvementModeCaption",
+                          "You're refining your map. Add or fix your sample points and re-check the score, then continue to Step 4 and generate your map again.",
+                        )
+                      : t("lulcParams.improvementModeCaption")}
+                  </p>
+                </div>
+              )}
               {/* View-only note: an earlier step opened from Your Map. Same
                   panel-level treatment as the banners above. */}
               {isViewOnly && (
