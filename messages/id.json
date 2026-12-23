@@ -614,7 +614,7 @@
       "sampleQualityLowSamples": "Kelas dengan piksel valid sangat sedikit:",
       "sampleQualityLowSampleItem": "{X} ({Y} piksel)",
       "sampleQualityLowSamplesCaption": "Dengan piksel sesedikit ini, nilai keterpisahan kelas tersebut mungkin kurang dapat diandalkan.",
-      "sampleQualityLowSampleClassesNote": "Kelas dengan sampel kurang dari 30: {X}. Hasil keterpisahan untuk kelas-kelas ini mungkin kurang andal.",
+      "sampleQualityLowSampleClassesNote": "Hasil keterpisahan untuk kelas dengan kurang dari 30 sampel mungkin kurang andal.",
       "sampleScoreNeedsTwoClasses": "Analisis keterpisahan tidak dapat dijalankan jika data sampel hanya tersedia untuk satu kelas. Tambahkan sampel untuk minimal dua kelas agar skor dapat dicek.",
       "sampleQualityProblemPairs": "Kelas dengan keterpisahan rendah:",
       "sampleQualityPair": "Kelas {X} dan Kelas {Y}",

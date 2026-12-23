@@ -410,6 +410,16 @@ interface SampleQualityPair {
   Separability_Level: string;
 }
 
+// A pair with a class short of samples that the silhouette score rates below
+// good. Transformed Divergence cannot rank such a pair.
+interface SampleQualitySmallSamplePair {
+  Class1_ID: string;
+  Class1_Name: string;
+  Class2_ID: string;
+  Class2_Name: string;
+  Silhouette_Score: number;
+}
+
 type SampleQualityOverall = "good" | "med" | "poor";
 
 interface SampleQualityDroppedClass {
@@ -440,6 +450,8 @@ interface SampleQualityResult {
   classes_dropped?: SampleQualityDroppedClass[];
   low_sample_classes?: SampleQualityLowSampleClass[];
   problem_pairs: SampleQualityPair[];
+  // Optional: only returned by backends that score small-sample pairs.
+  small_sample_pairs?: SampleQualitySmallSamplePair[];
   // The same samples scored with the silhouette, for step 4's comparison.
   silhouette?: PredictorSeparabilitySilhouette | null;
 }
